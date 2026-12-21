@@ -149,7 +149,7 @@ Data: ${home()}  (set CADENCA_HOME to move it)`;
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const cmd = args._[0] ?? "start";
+  const cmd = args.flags.help || args.flags.h ? "help" : args.flags.version || args.flags.v ? "version" : (args._[0] ?? "start");
   const port = Number(args.flags.port ?? process.env.CADENCA_PORT ?? DEFAULT_PORT);
 
   switch (cmd) {

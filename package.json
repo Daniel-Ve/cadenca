@@ -28,11 +28,13 @@
   ],
   "keywords": [
     "mcp",
+    "model-context-protocol",
+    "mcp-server",
     "ai-agents",
     "project-management",
-    "tasks",
-    "sprints",
-    "telemetry"
+    "claude",
+    "kanban",
+    "sprints"
   ],
   "license": "MIT",
   "dependencies": {
@@ -52,5 +54,13 @@
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "homepage": "https://cadenca.xyz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Daniel-Ve/cadenca.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Daniel-Ve/cadenca/issues"
   }
 }
