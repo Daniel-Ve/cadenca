@@ -280,7 +280,16 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
   api.use(express.json({ limit: "5mb" }));
 
   api.get("/meta/tools", (_req, res) => res.json(toolMeta()));
-  api.get("/meta/info", (_req, res) => res.json({ name: "cadenca-mcp", version: VERSION, mcp: "/mcp", tools: toolMeta().length }));
+  api.get("/meta/info", (_req, res) =>
+    res.json({
+      name: "cadenca-mcp",
+      version: VERSION,
+      mcp: "/mcp",
+      tools: toolMeta().length,
+      // token contract address shown in the landing hero (CADENCA_TOKEN_CA, optional CADENCA_TOKEN_CHAIN)
+      token: process.env.CADENCA_TOKEN_CA ? { ca: process.env.CADENCA_TOKEN_CA.trim(), chain: process.env.CADENCA_TOKEN_CHAIN?.trim() || null } : null,
+    }),
+  );
   api.get("/meta/session", (req, res) => {
     const c = consoleOf(req);
     res.json({ console: !!c, account: c?.address ?? null, role: c?.role ?? null, accounts: !!tenants, password: !!pub.password, walletconnect: tenants ? process.env.CADENCA_WALLETCONNECT_PROJECT_ID || null : null });

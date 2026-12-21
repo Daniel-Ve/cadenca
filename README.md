@@ -219,6 +219,7 @@ Set `CADENCA_ACCOUNTS=1` (with `CADENCA_PUBLIC_URL`) and the server becomes mult
 - **Usage:** the server owner (admin password) sees assistant calls, tokens and estimated cost per account in Settings. Set `CADENCA_USAGE_ALERT_USD` and `CADENCA_ALERT_WEBHOOK` (Slack or Discord style) for a once-a-day alert when spend passes the amount.
 - **Backups:** every database is copied daily to `backups/<date>/` (or `CADENCA_BACKUP_DIR`), 14 days kept. They sit on the same disk unless you point that folder elsewhere.
 - `GET /healthz` answers `ok` while the process and database work.
+- **Token CA bar:** the landing hero shows a contract address with a copy button. Set `CADENCA_TOKEN_CA` (and optionally `CADENCA_TOKEN_CHAIN`, e.g. `Base` or `Solana`) and restart; until then it reads "coming soon".
 
 Only wallets that sign with a plain key (EOA) are supported; smart-contract wallets (EIP-1271) are not yet.
 

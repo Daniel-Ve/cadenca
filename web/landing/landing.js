@@ -109,3 +109,47 @@
   const set = (ok) => { el.classList.toggle("down", !ok); el.lastChild.textContent = ok ? "All systems operational" : "Status unavailable"; };
   fetch("/api/v1/meta/info", { cache: "no-store" }).then((r) => set(r.ok)).catch(() => set(false));
 })();
+
+// contract address bar: the server decides the address (CADENCA_TOKEN_CA), "coming soon" until then
+(() => {
+  const bar = document.getElementById("ca-bar");
+  if (!bar) return;
+  const addr = document.getElementById("ca-addr");
+  const btn = document.getElementById("ca-copy");
+  const label = document.getElementById("ca-copy-label");
+  const chain = document.getElementById("ca-chain");
+  let full = "";
+  const fit = () => {
+    if (!full) return;
+    addr.textContent = window.innerWidth < 640 && full.length > 20 ? full.slice(0, 8) + "…" + full.slice(-6) : full;
+  };
+  fetch("/api/v1/meta/info", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      const t = info && info.token;
+      if (!t || !t.ca) return;
+      full = t.ca;
+      bar.dataset.state = "live";
+      addr.title = full;
+      if (t.chain) { chain.textContent = t.chain; chain.hidden = false; }
+      btn.disabled = false;
+      fit();
+    })
+    .catch(() => {});
+  window.addEventListener("resize", fit);
+  const copyText = async (text) => {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    ta.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {}
+    ta.remove(); return ok;
+  };
+  btn.addEventListener("click", async () => {
+    if (!full) return;
+    const ok = await copyText(full);
+    label.textContent = ok ? "Copied" : "Select & copy";
+    bar.classList.toggle("copied", ok);
+    setTimeout(() => { label.textContent = "Copy"; bar.classList.remove("copied"); }, 1600);
+  });
+})();
