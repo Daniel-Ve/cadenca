@@ -153,3 +153,24 @@
     setTimeout(() => { label.textContent = "Copy"; bar.classList.remove("copied"); }, 1600);
   });
 })();
+
+// keep grid patterns on inner panels on the same lines as the page grid
+(() => {
+  const panels = document.querySelectorAll(".tray-front div");
+  if (!panels.length) return;
+  const sync = () => {
+    const body = document.body.getBoundingClientRect();
+    const size = getComputedStyle(document.body).backgroundSize;
+    panels.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + el.clientLeft - body.left;
+      const y = r.top + el.clientTop - body.top;
+      el.style.backgroundSize = size;
+      el.style.backgroundPosition = `${-x}px ${-y}px`;
+    });
+  };
+  sync();
+  addEventListener("resize", sync);
+  addEventListener("load", sync);
+  document.fonts?.ready.then(sync);
+})();

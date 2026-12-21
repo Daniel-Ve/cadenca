@@ -181,7 +181,7 @@ img { display: block; }
 .hd .ai-q { font-size: 1.4rem; margin-top: 1.2rem; margin-bottom: 0.6rem; }
 .hd .ai-chip { display: table; margin-top: 0.6rem; }
 .tray-front { left: 27.7rem; top: 83.8rem; width: 104.6rem; height: 8rem; z-index: 3; background: #f6f6f0; border: 1px solid #d8dace; border-bottom: 0; border-radius: 0.4rem 0.4rem 0 0; padding: 0.8rem; box-shadow: 0 -0.6rem 1.6rem rgba(0,0,0,.04); }
-.tray-front div { height: 100%; border: 1px dashed #c9cbc0; border-bottom: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 2.2rem 2.2rem; }
+.tray-front div { height: 100%; border: 1px dashed #c9cbc0; border-bottom: 0; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 4.4rem 4.4rem; }
 
 /* ---------- 01 PHILOSOPHY ---------- */
 .sky-philo { background: radial-gradient(30rem 16rem at 100% 15%, rgba(255,255,255,.95), transparent 70%), radial-gradient(40rem 24rem at 100% 0%, rgba(214,228,240,.7), transparent 70%); }
