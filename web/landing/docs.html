@@ -52,7 +52,7 @@
       <h2>Quick start</h2>
       <p>Needs Node.js 22.13 or newer.</p>
       <pre><code>npx cadenca-mcp</code></pre>
-      <p>The engine starts on <code>http://localhost:8790</code> and opens the console in your browser, already signed in.</p>
+      <p>Run it on your own machine and the engine starts on <code>http://localhost:8790</code> and opens the console, already signed in. The hosted workspace at this site works the same way: the configs below already point at it.</p>
     </section>
 
     <section id="connect">
@@ -101,10 +101,13 @@
   </article>
 </main>
 
-<footer class="d-foot mono">CRAFTED WITH CARE <i>·</i> MADE FOR PRODUCT TEAMS <i>·</i> HELLO@CADENCA.APP</footer>
+<footer class="d-foot mono">CRAFTED WITH CARE <i>·</i> MADE FOR PRODUCT TEAMS <i>·</i> HELLO@CADENCA.XYZ</footer>
 
 <script>
 (() => {
+  // configs point at whichever host serves this page (localhost or the hosted site)
+  if (location.protocol.startsWith("http")) document.querySelectorAll("pre.cfg code").forEach((c) => { c.textContent = c.textContent.split("http://localhost:8790").join(location.origin); });
+
   // client config tabs
   document.querySelectorAll(".d-tabs button").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll(".d-tabs button").forEach((x) => x.classList.toggle("on", x === b));
