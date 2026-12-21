@@ -363,7 +363,7 @@ function signInPage(error = ""): string {
 
 function page(title: string, body: string): string {
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Cadenca</title>
-<link rel="icon" href="/favicon.svg"><style>body{font:16px/1.5 Inter,system-ui,sans-serif;background:#f4f5ec;color:#16181a;display:grid;place-items:center;min-height:100vh;margin:0;background-image:linear-gradient(#e4e7da 1px,transparent 1px),linear-gradient(90deg,#e4e7da 1px,transparent 1px);background-size:48px 48px}
+<link rel="icon" href="/img/logo-64.png"><style>body{font:16px/1.5 Inter,system-ui,sans-serif;background:#f4f5ec;color:#16181a;display:grid;place-items:center;min-height:100vh;margin:0;background-image:linear-gradient(#e4e7da 1px,transparent 1px),linear-gradient(90deg,#e4e7da 1px,transparent 1px);background-size:48px 48px}
 main{background:#fff;border:1px solid #e1e3d8;border-radius:18px;padding:36px 40px;max-width:520px;box-shadow:0 20px 50px rgba(30,40,20,.08)}h1{font:400 34px/1.1 "Instrument Serif",Georgia,serif;margin:0 0 12px}code{background:#eef1e4;padding:2px 6px;border-radius:6px}a{color:#1f6f4a}</style>
 <main><h1>${title}</h1><p>${body}</p></main>`;
 }
