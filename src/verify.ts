@@ -21,7 +21,8 @@ export async function verify(log: Log = console.log): Promise<boolean> {
   const app = new Cadenca({ file: join(dir, "verify.db"), demo: true });
   const server = await serve(app, { port: 0 });
   const port = (server.address() as AddressInfo).port;
-  const base = `http://localhost:${port}`;
+  // 127.0.0.1, not "localhost": some hosts map localhost to ::1 only, and the engine listens on IPv4.
+  const base = `http://127.0.0.1:${port}`;
   const hooks: { body: string; sig: string; type: string }[] = [];
   const receiver = createServer((req, res) => {
     let body = "";
