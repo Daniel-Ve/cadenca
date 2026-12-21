@@ -1,0 +1,73 @@
+// Cadenca landing — small, dependency-free interactions
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  // ---- stacked bar charts (values in design px; 1rem = 10px) ----
+  const SETS = {
+    product: { top: [23, 18, 44, 26, 47, 23, 47, 32, 40, 23, 32], bottom: [52, 52, 52, 52, 52, 52, 52, 52, 52, 52, 52], hl: 6 },
+    hero: { top: [16, 12, 34, 18, 36, 13, 36, 22, 34, 15, 22], bottom: [18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18], hl: 6 },
+    vel: { top: [13, 12, 24, 13, 26, 12, 25], bottom: [17, 15, 10, 18, 10, 7, 14] },
+    alt: { top: [30, 24, 20, 38, 30, 41, 28, 44, 36, 50, 46], bottom: [40, 46, 52, 44, 50, 40, 52, 44, 50, 48, 54], hl: 9 },
+  };
+  function renderBars(el, set) {
+    el.innerHTML = set.top.map((t, i) =>
+      `<span class="bar${i === set.hl ? " hl" : ""}"><i class="bt" style="height:${t / 10}rem"></i><i class="bb" style="height:${set.bottom[i] / 10}rem"></i></span>`
+    ).join("");
+  }
+  $$("[data-bars]").forEach((el) => renderBars(el, SETS[el.dataset.bars]));
+
+  // ---- step pills (03) ----
+  const STEP_COPY = [
+    ["Track sprints, review live designs, and automate updates.", "Today’s Review — 10:30 AM"],
+    ["Review builds side by side with the specs they came from.", "Design QA — 2:00 PM"],
+    ["Ship, then watch adoption and velocity move in real time.", "Release Sync — 4:30 PM"],
+  ];
+  $$(".step").forEach((b) => b.addEventListener("click", () => {
+    $$(".step").forEach((x) => x.classList.toggle("on", x === b));
+    const [sub, review] = STEP_COPY[+b.dataset.step];
+    $("#pd-sub").textContent = sub;
+    $("#pd-review").textContent = review;
+  }));
+
+  // ---- project tabs (03) ----
+  const productBars = $('.chart [data-bars="product"]');
+  $$(".pd-tab").forEach((t) => t.addEventListener("click", () => {
+    $$(".pd-tab").forEach((x) => x.classList.toggle("on", x === t));
+    const i = +t.dataset.tab;
+    renderBars(productBars, i === 1 ? SETS.alt : SETS.product);
+    const tip = $(".tip b");
+    tip.textContent = ["92.7%", "88.1%", "95.4%"][i];
+    productBars.animate([{ opacity: 0.3, transform: "translateY(0.6rem)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "ease-out" });
+  }));
+
+  // ---- counters ----
+  const fmt = (v, dec) => v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  function count(el) {
+    const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0);
+    const pre = el.dataset.prefix || "", suf = el.dataset.suffix || "";
+    const t0 = performance.now(), dur = 1100;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = pre + fmt(to * e, dec) + suf;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      io.unobserve(en.target);
+      if (en.target.dataset.count) count(en.target); else en.target.classList.add("in");
+    }), { threshold: 0.3 });
+    $$("[data-count]").forEach((el) => io.observe(el));
+    $$(".folder, .card, .tile, .sec-card, .quote-card").forEach((el) => { el.classList.add("reveal"); io.observe(el); });
+  }
+
+  // ---- nav background after scrolling ----
+  const nav = $(".nav");
+  const onScroll = () => nav.classList.toggle("scrolled", scrollY > 40);
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+})();

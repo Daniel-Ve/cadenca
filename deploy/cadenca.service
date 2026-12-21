@@ -1,0 +1,31 @@
+# /etc/systemd/system/cadenca.service: the Cadenca engine (site, console, MCP, assistant) on 127.0.0.1:8820.
+# Secrets live in /etc/cadenca.env (root, 0600): CADENCA_PUBLIC_URL, CADENCA_ADMIN_PASSWORD, ANTHROPIC_API_KEY.
+# Undo: systemctl disable --now cadenca && rm /etc/systemd/system/cadenca.service
+[Unit]
+Description=Cadenca workspace engine (MCP + console + site)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/cadenca
+ExecStart=/usr/bin/node /opt/cadenca/dist/cli/main.js start --port 8820 --no-open
+Environment=NODE_ENV=production CADENCA_HOME=/var/lib/cadenca
+EnvironmentFile=/etc/cadenca.env
+DynamicUser=yes
+StateDirectory=cadenca
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=320M
+
+[Install]
+WantedBy=multi-user.target

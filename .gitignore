@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.playwright-mcp/
+*.db
+*.db-wal
+*.db-shm
+.env

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Docs — cadenca-mcp</title>
+<meta name="description" content="cadenca-mcp: a local MCP engine for the Cadenca workspace. Quick start, client configs and the live tool list." />
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Kalam:wght@300;400&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="landing.css" />
+<link rel="stylesheet" href="docs.css" />
+</head>
+<body class="docs">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-logo" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13.5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 5.5c-3.2 3.4-3.2 7.6 0 10.5s3.2 7.1 0 10.5M5.5 16c3.4 3.2 7.6 3.2 10.5 0s7.1-3.2 10.5 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-ne" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-underline" viewBox="0 0 300 24" preserveAspectRatio="none"><path d="M3 9c60-5 160-7 290-3M20 16c70-4 140-5 230-3" fill="none" stroke="#3fbf7f" stroke-width="3.2" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<header class="d-nav">
+  <a class="brand" href="/"><svg><use href="#i-logo"/></svg><span>Cadenca</span></a>
+  <span class="avail"><i></i>Docs · cadenca-mcp</span>
+  <nav class="d-links"><a href="#start">Quick start</a><a href="#connect">Connect</a><a href="#tools">Tools</a><a href="#cli">CLI</a><a href="#security">Security</a></nav>
+  <a class="pill lime" href="/app">Open console <svg><use href="#i-ne"/></svg></a>
+</header>
+
+<main class="d-main">
+  <aside class="d-side mono">
+    <div class="d-side-label">ON THIS PAGE</div>
+    <a href="#what">What it is</a><a href="#start">Quick start</a><a href="#connect">Connect a client</a><a href="#tools">Tools</a><a href="#cli">CLI</a><a href="#security">Security</a>
+  </aside>
+
+  <article class="d-body">
+    <div class="d-kicker mono">DOCS / CADENCA-MCP</div>
+    <h1 class="h-serif">The Cadenca workspace,<br />driven by <span class="ul"><em>your agents</em><svg><use href="#i-underline"/></svg></span>.</h1>
+
+    <section id="what">
+      <h2>What it is</h2>
+      <p><code>cadenca-mcp</code> is a local MCP engine for the Cadenca workspace. It runs on your own machine and gives any MCP client one endpoint to work with <b>projects, tasks, sprints, canvas screens, meetings and telemetry</b>. Risky changes wait for your <b>approval</b> in the console, every call lands on the <b>audit trail</b>, and <b>webhooks</b> tell the rest of your stack what changed.</p>
+      <div class="d-grid">
+        <div class="d-card c-lime"><b>Projects &amp; tasks</b><span>Boards, priorities, estimates, dependencies, checklists, comments.</span></div>
+        <div class="d-card c-peach"><b>Sprints &amp; telemetry</b><span>Velocity, burndown, cycle time and productivity trend.</span></div>
+        <div class="d-card c-sky"><b>Approvals &amp; audit</b><span>Agents ask, you decide. Every action recorded.</span></div>
+        <div class="d-card c-lilac"><b>Webhooks &amp; API</b><span>Signed outgoing events and a REST API next to MCP.</span></div>
+      </div>
+    </section>
+
+    <section id="start">
+      <h2>Quick start</h2>
+      <p>Needs Node.js 22.13 or newer.</p>
+      <pre><code>npx cadenca-mcp</code></pre>
+      <p>The engine starts on <code>http://localhost:8790</code> and opens the console in your browser, already signed in.</p>
+    </section>
+
+    <section id="connect">
+      <h2>Connect a client</h2>
+      <p>In a second terminal, make a token and print ready-to-paste configs:</p>
+      <pre><code>npx cadenca-mcp connect</code></pre>
+      <div class="d-tabs" role="tablist">
+        <button class="on" data-cfg="claude">Claude Code</button><button data-cfg="cursor">Cursor</button><button data-cfg="desktop">Claude Desktop</button><button data-cfg="vscode">VS Code</button>
+      </div>
+      <pre class="cfg" data-cfg="claude"><code>claude mcp add --transport http cadenca http://localhost:8790/mcp --header "Authorization: Bearer &lt;token&gt;"</code></pre>
+      <pre class="cfg" data-cfg="cursor" hidden><code>// ~/.cursor/mcp.json
+{ "mcpServers": { "cadenca": { "url": "http://localhost:8790/mcp", "headers": { "Authorization": "Bearer &lt;token&gt;" } } } }</code></pre>
+      <pre class="cfg" data-cfg="desktop" hidden><code>// Claude Desktop: Settings → Developer → Edit config
+{ "mcpServers": { "cadenca": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:8790/mcp", "--header", "Authorization: Bearer &lt;token&gt;"] } } }</code></pre>
+      <pre class="cfg" data-cfg="vscode" hidden><code>// .vscode/mcp.json
+{ "servers": { "cadenca": { "type": "http", "url": "http://localhost:8790/mcp", "headers": { "Authorization": "Bearer &lt;token&gt;" } } } }</code></pre>
+    </section>
+
+    <section id="tools">
+      <h2>Tools</h2>
+      <p>The list below is read live from the running engine.</p>
+      <div id="tool-list"><div class="d-empty">Loading tools…</div></div>
+    </section>
+
+    <section id="cli">
+      <h2>CLI</h2>
+      <table class="d-table">
+        <tr><td><code>cadenca [start]</code></td><td>Start the engine and open the console</td></tr>
+        <tr><td><code>cadenca open</code></td><td>Open the console again, signed in</td></tr>
+        <tr><td><code>cadenca connect</code></td><td>Make a token and print client configs</td></tr>
+        <tr><td><code>cadenca token</code></td><td>Create, list or revoke API tokens</td></tr>
+        <tr><td><code>cadenca doctor</code></td><td>Check Node, port, data folder and database</td></tr>
+        <tr><td><code>cadenca verify</code></td><td>End-to-end check with a real MCP client; prints PASS or FAIL</td></tr>
+      </table>
+    </section>
+
+    <section id="security">
+      <h2>Security</h2>
+      <ul>
+        <li>Listens on <b>127.0.0.1 only</b> and refuses requests addressed to other host names (DNS rebinding).</li>
+        <li>Tokens are stored hashed and can be revoked in the console.</li>
+        <li>Destructive or wide changes wait for a person to approve them.</li>
+        <li>Outgoing webhooks are signed with HMAC-SHA256.</li>
+      </ul>
+    </section>
+  </article>
+</main>
+
+<footer class="d-foot mono">CRAFTED WITH CARE <i>·</i> MADE FOR PRODUCT TEAMS <i>·</i> HELLO@CADENCA.APP</footer>
+
+<script>
+(() => {
+  // client config tabs
+  document.querySelectorAll(".d-tabs button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".d-tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll("pre.cfg").forEach((p) => { p.hidden = p.dataset.cfg !== b.dataset.cfg; });
+  }));
+
+  // live tool list from the engine
+  const box = document.getElementById("tool-list");
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  fetch("/api/v1/meta/tools", { headers: { accept: "application/json" } })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((tools) => {
+      if (!Array.isArray(tools) || !tools.length) throw new Error("empty");
+      const groups = {};
+      tools.forEach((t) => (groups[t.group || "Other"] ||= []).push(t));
+      box.innerHTML = Object.entries(groups).map(([g, list]) => `
+        <h3 class="d-group mono">${esc(g).toUpperCase()} <span>${list.length}</span></h3>
+        <table class="d-table tools">${list.map((t) => `
+          <tr><td><code>${esc(t.name)}</code>${t.readOnly ? '<em class="ro">read</em>' : '<em class="rw">write</em>'}</td><td>${esc(t.description)}</td></tr>`).join("")}
+        </table>`).join("");
+    })
+    .catch(() => {
+      box.innerHTML = '<div class="d-empty">Start the engine to see the live tool list: <code>npx cadenca-mcp</code>, then reload this page from <code>http://localhost:8790/docs</code>.</div>';
+    });
+})();
+</script>
+</body>
+</html>
