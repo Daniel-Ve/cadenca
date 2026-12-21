@@ -1,9 +1,11 @@
 # Cadenca — workspace engine for AI agents (MCP)
 
-Cadenca is a local project workspace that both people and AI agents can work in: tasks, boards, sprints, design screens, meetings and reports.
+**Live: [cadenca.xyz](https://cadenca.xyz)** · connect a wallet, get a free workspace. Or run it yourself.
+
+Cadenca is a project workspace that both people and AI agents can work in: tasks, boards, sprints, design screens, meetings and reports.
 Agents connect over **MCP** (Claude Code, Cursor, VS Code, Claude Desktop, anything that speaks MCP). You watch and steer from the **console** in your browser.
 
-It runs on your machine only, keeps everything in one SQLite file, and lets you **approve, hold and undo** what agents do.
+Run it on your machine (one SQLite file, nothing leaves it) or use the hosted version. Either way it and lets you **approve, hold and undo** what agents do.
 
 ```
 npx cadenca-mcp            # start the engine, open the console signed in
@@ -20,6 +22,27 @@ npx cadenca-mcp connect    # make a token + copy-paste configs for your AI clien
 | Data | `~/.cadenca/cadenca.db` (move with `CADENCA_HOME`) |
 
 On first start a demo team is created (Maya Lin and five teammates, four projects, ten months of history), so every screen has something real in it. Use `--empty` to start blank.
+
+## Features
+
+| Area | What you get |
+| --- | --- |
+| **MCP engine** | 53 tools over Streamable HTTP for Claude Code, Cursor, VS Code, Claude Desktop or any MCP client; the same tools over REST |
+| **Tasks** | Quick add in one line (`Fix login @maya !high #auth due:fri 3pts in:MOB`), query language (`is:open priority:>=high due:<7d`), checklists, comments, "blocked by" links (cycles refused), bulk edits |
+| **Boards** | Kanban per project (backlog → todo → in progress → review → blocked → done) with drag and drop, labels, assignees, story points |
+| **Sprints** | Auto-plan from the backlog by team capacity, burndown, velocity, carry-over on close |
+| **Interface canvas** | Screens and components; checks for missing states, missing labels/alt text and low contrast, and can draft one fix task |
+| **Meetings** | Schedule in plain words ("fri 09:30") with double-booking checks and free-slot suggestions, attendees, notes |
+| **Reports** | Standup, release notes, risk scan, productivity trend, team workload, workspace brief |
+| **AI assistant** | Built into the console (Claude Opus 5.5); uses the same tools as agents, so the same approvals, holds and audit apply |
+| **Human control** | Risky agent actions wait for approval; hold a project to make agents read-only there; recorded changes can be undone; live activity feed |
+| **Automations & webhooks** | Automation rules you can pause; HMAC-signed webhooks with 3 retries and a test ping; saved views |
+| **Agent tokens** | Per-agent tokens with read / write / admin scopes; ready-made configs from `cadenca connect` |
+| **Wallet accounts** (hosted) | Sign-In with Ethereum (EIP-4361) through any EIP-6963 browser wallet; no gas; one private workspace per wallet |
+| **Teams** (hosted) | Owner adds teammates by wallet address; teammates switch between workspaces; owner-only policy and data settings |
+| **Your data** (hosted) | Export a workspace as JSON, import it, delete the account and workspace for good |
+| **Operations** (hosted) | AI usage and estimated cost per account, optional daily spend alert, daily backups kept 14 days, `/healthz` for uptime checks |
+| **Web** | Landing page, docs, console; works on phones and desktop |
 
 ## Requirements
 
@@ -183,6 +206,12 @@ Set `CADENCA_ACCOUNTS=1` (with `CADENCA_PUBLIC_URL`) and the server becomes mult
 - Agent tokens made in a workspace only reach that workspace, over REST and MCP.
 - The built-in assistant uses the server's `ANTHROPIC_API_KEY` for every workspace.
 - `CADENCA_ADMIN_PASSWORD` still opens the server's own workspace ("Owner sign-in").
+
+- **Teams:** the owner of a workspace adds wallet addresses in Settings (up to 50). Those wallets see it under "Switch" after signing in. Teammates work in it but cannot change policy, import/export or the team.
+- **Delete:** Settings → Delete my account removes the wallet's workspace after typing the address back.
+- **Usage:** the server owner (admin password) sees assistant calls, tokens and estimated cost per account in Settings. Set `CADENCA_USAGE_ALERT_USD` and `CADENCA_ALERT_WEBHOOK` (Slack or Discord style) for a once-a-day alert when spend passes the amount.
+- **Backups:** every database is copied daily to `backups/<date>/` (or `CADENCA_BACKUP_DIR`), 14 days kept. They sit on the same disk unless you point that folder elsewhere.
+- `GET /healthz` answers `ok` while the process and database work.
 
 Only wallets that sign with a plain key (EOA) are supported; smart-contract wallets (EIP-1271) are not yet.
 

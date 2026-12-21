@@ -53,7 +53,17 @@ interface Conversation {
   busy: boolean;
 }
 
+export interface AssistantUsage {
+  model: string;
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
+
 export class Assistant {
+  /** Called after every model response with its token usage (hosted mode keeps a ledger per workspace). */
+  onUsage?: (u: AssistantUsage) => void;
   private client: Anthropic | null = null;
   private conversations = new Map<string, Conversation>();
 
@@ -128,6 +138,12 @@ export class Assistant {
         try {
           message = await stream.finalMessage();
           jsonRetries = 0;
+          const u = message.usage;
+          try {
+            this.onUsage?.({ model: message.model, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0 });
+          } catch {
+            /* the ledger must never break a chat */
+          }
         } catch (err) {
           // an unparseable streamed tool input or a dropped connection: re-issue the turn; API errors go up
           if (err instanceof Anthropic.APIError || signal?.aborted || jsonRetries++ >= 2) throw err;

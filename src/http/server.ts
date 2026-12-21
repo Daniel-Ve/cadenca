@@ -11,7 +11,7 @@ import { seedDemo } from "../engine/seed.js";
 import { CadencaError } from "../engine/util.js";
 import { ASSISTANT_MODEL } from "../agent/assistant.js";
 import { SiweIssuer, isAddress } from "../hosted/siwe.js";
-import type { Tenants } from "../hosted/tenants.js";
+import { MAIN, shortAddress, type Role, type Tenants } from "../hosted/tenants.js";
 import { buildMcpServer, VERSION } from "../mcp/server.js";
 import { invoke, toolMeta } from "../mcp/tools.js";
 
@@ -22,6 +22,10 @@ declare global {
       actor?: Actor;
       /** The workspace this request acts on (always the one app unless hosted accounts are on). */
       cad?: Cadenca;
+      /** Console only: owner of the workspace, or a teammate it was shared with. */
+      role?: Role;
+      /** Console only: the signed-in wallet (hosted mode). */
+      wallet?: string | null;
     }
   }
 }
@@ -92,11 +96,21 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
 
   // ───────────── auth ─────────────
   /** The signed-in browser: a wallet account (hosted mode) or the owner of the main workspace. */
-  const consoleOf = (req: Request): { cad: Cadenca; address: string | null } | null => {
+  const consoleOf = (req: Request): { cad: Cadenca; address: string | null; role: Role } | null => {
     const s = cookie(req, "cad_session");
     const t = tenants?.session(s);
-    if (t) return { cad: tenants!.get(t.ws), address: t.address };
-    return app.engine.checkSession(s) ? { cad: app, address: null } : null;
+    if (t) return { cad: tenants!.get(t.ws), address: t.address, role: t.role };
+    return app.engine.checkSession(s) ? { cad: app, address: null, role: "owner" } : null;
+  };
+  /** Settings that only the workspace owner may change (teammates can still work in it). */
+  const ownerOnly = (req: Request, res: Response, next: NextFunction) => {
+    if (req.role === "owner") return next();
+    sendError(res, new CadencaError("Only the owner of this workspace can do that.", "forbidden"));
+  };
+  /** The server owner: signed in with the admin password to the main workspace. */
+  const serverOwner = (req: Request, res: Response, next: NextFunction) => {
+    if (req.cad === app && req.role === "owner" && !req.wallet) return next();
+    sendError(res, new CadencaError("Only the server owner can see this.", "forbidden"));
   };
   const isConsole = (req: Request) => !!consoleOf(req);
   /** Which workspace issued a bearer token. */
@@ -119,8 +133,10 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
         if (signed) {
           // cookie auth: require a custom header on writes so other sites cannot forge requests
           if (req.method !== "GET" && req.headers["x-cadenca-console"] !== "1") throw new CadencaError("Missing X-Cadenca-Console header.", "forbidden");
-          req.actor = signed.cad.engine.ownerActor("console");
+          req.actor = signed.role === "owner" ? signed.cad.engine.ownerActor("console") : signed.cad.engine.personActor("w-" + signed.address!.slice(2, 10), shortAddress(signed.address!));
           req.cad = signed.cad;
+          req.role = signed.role;
+          req.wallet = signed.address;
           return next();
         }
         res.setHeader("WWW-Authenticate", 'Bearer realm="cadenca-mcp"');
@@ -267,7 +283,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
   api.get("/meta/info", (_req, res) => res.json({ name: "cadenca-mcp", version: VERSION, mcp: "/mcp", tools: toolMeta().length }));
   api.get("/meta/session", (req, res) => {
     const c = consoleOf(req);
-    res.json({ console: !!c, account: c?.address ?? null, accounts: !!tenants, password: !!pub.password });
+    res.json({ console: !!c, account: c?.address ?? null, role: c?.role ?? null, accounts: !!tenants, password: !!pub.password });
   });
 
   api.post("/tools/:name", auth("read"), async (req, res) => {
@@ -324,7 +340,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
     }
   });
   api.get("/policy", auth("console"), (req, res) => res.json(req.cad!.engine.policy()));
-  api.put("/policy", auth("console"), (req, res) => {
+  api.put("/policy", auth("console"), ownerOnly, (req, res) => {
     try {
       const b = req.body ?? {};
       const patch: Record<string, unknown> = {};
@@ -349,11 +365,11 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
       sendError(res, e);
     }
   });
-  api.get("/export", auth("console"), (req, res) => {
+  api.get("/export", auth("console"), ownerOnly, (req, res) => {
     res.setHeader("content-disposition", `attachment; filename="cadenca-export-${new Date().toISOString().slice(0, 10)}.json"`);
     res.json(req.cad!.ws.exportAll());
   });
-  api.post("/import", auth("console"), (req, res) => {
+  api.post("/import", auth("console"), ownerOnly, (req, res) => {
     try {
       res.json(req.cad!.ws.importAll(req.actor!, req.body?.data, req.body?.mode === "replace" ? "replace" : "merge"));
     } catch (e) {
@@ -391,14 +407,99 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
     }
     res.end();
   });
-  api.post("/demo", auth("console"), (req, res) => {
+  api.post("/demo", auth("console"), ownerOnly, (req, res) => {
     const engine = req.cad!.engine;
     const r = seedDemo(engine);
     engine.emit("workspace.seeded", r);
     res.json(r);
   });
+  // ───────────── hosted accounts: who am I, teammates, switching workspaces, deleting ─────────────
+  const walletOnly = (req: Request, res: Response, next: NextFunction) => {
+    if (tenants && req.wallet) return next();
+    sendError(res, new CadencaError("This is for wallet accounts.", "not_found"));
+  };
+  api.get("/account", auth("console"), (req, res) => {
+    if (!tenants || !req.wallet) {
+      res.json({ address: null, role: req.role, workspaces: [], members: [] });
+      return;
+    }
+    const current = tenants.idOf(req.cad!);
+    const own = tenants.account(req.wallet);
+    res.json({
+      address: req.wallet,
+      role: req.role,
+      workspace: current,
+      own_workspace: own?.ws ?? null,
+      workspaces: tenants.workspacesFor(req.wallet).map((w) => ({ ...w, current: w.ws === current, label: w.role === "owner" ? "My workspace" : "Shared by " + shortAddress(w.owner) })),
+      members: req.role === "owner" ? tenants.members(current) : [],
+    });
+  });
+  api.post("/account/switch", auth("console"), walletOnly, (req, res) => {
+    if (!tenants!.switchSession(cookie(req, "cad_session"), String(req.body?.ws ?? ""))) {
+      sendError(res, new CadencaError("You do not have access to that workspace.", "forbidden"));
+      return;
+    }
+    res.json({ ok: true });
+  });
+  api.post("/account/members", auth("console"), walletOnly, ownerOnly, (req, res) => {
+    try {
+      const address = String(req.body?.address ?? "").trim();
+      if (!isAddress(address)) throw new CadencaError("Enter a wallet address: 0x followed by 40 hex characters.", "bad_request");
+      if (address.toLowerCase() === req.wallet) throw new CadencaError("That is your own wallet.", "bad_request");
+      tenants!.grant(tenants!.idOf(req.cad!), address);
+      res.json({ ok: true, members: tenants!.members(tenants!.idOf(req.cad!)) });
+    } catch (e) {
+      sendError(res, e instanceof CadencaError ? e : new CadencaError((e as Error).message, "bad_request"));
+    }
+  });
+  api.delete("/account/members/:address", auth("console"), walletOnly, ownerOnly, (req, res) => {
+    tenants!.revoke(tenants!.idOf(req.cad!), String(req.params.address));
+    res.json({ ok: true, members: tenants!.members(tenants!.idOf(req.cad!)) });
+  });
+  api.delete("/account", auth("console"), walletOnly, (req, res) => {
+    // must type the wallet address to confirm; deletes the wallet's own workspace, not ones shared with it
+    if (String(req.body?.confirm ?? "").toLowerCase() !== req.wallet) {
+      sendError(res, new CadencaError("To delete, send your wallet address as confirm.", "bad_request"));
+      return;
+    }
+    try {
+      tenants!.deleteAccount(req.wallet!);
+    } catch (e) {
+      sendError(res, e);
+      return;
+    }
+    res.setHeader("Set-Cookie", `cad_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`);
+    res.json({ ok: true });
+  });
+  // the server owner (admin password) sees what the AI costs, per wallet
+  api.get("/admin/usage", auth("console"), serverOwner, (req, res) => {
+    if (!tenants) {
+      res.json({ hosted: false });
+      return;
+    }
+    const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
+    res.json({ hosted: true, accounts: tenants.count(), alert_usd: Number(process.env.CADENCA_USAGE_ALERT_USD) || null, ...tenants.usageReport(days) });
+  });
+  api.post("/admin/backup", auth("console"), serverOwner, (_req, res) => {
+    try {
+      res.json(tenants ? tenants.backup() : { skipped: "single workspace: copy the data folder" });
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+
   api.use((_req, res) => res.status(404).json({ error: "not_found", message: "No such API route. See /docs." }));
   http.use("/api/v1", api);
+
+  // liveness for uptime monitors: the process answers and the main database reads
+  http.get("/healthz", (_req, res) => {
+    try {
+      app.engine.db.raw.prepare("SELECT 1").get();
+      res.type("text/plain").setHeader("Cache-Control", "no-store").send("ok");
+    } catch {
+      res.status(503).type("text/plain").send("database unavailable");
+    }
+  });
 
   // ───────────── web: landing, docs, console ─────────────
   http.get("/docs", (_req, res) => res.sendFile(join(WEB_DIR, "landing", "docs.html")));

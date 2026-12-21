@@ -387,6 +387,16 @@ export class Engine {
     return { id: m.id, name: m.name, handle: m.handle, kind: "human", via, scopes: ["read", "write", "admin"], projects: null };
   }
 
+  /** A teammate signed in to someone else's workspace (hosted mode): a human member with read and write, no admin. */
+  personActor(handle: string, name: string, via: Actor["via"] = "console"): Actor {
+    let m = this.db.get("members", "SELECT * FROM members WHERE handle = ?", handle);
+    if (!m) {
+      m = { id: id("mem"), handle, name, kind: "human", role: "member", title: "Teammate", color: "#8a5cf6", capacity: 10, skills: [], created_at: this.now() };
+      this.db.insert("members", m);
+    }
+    return { id: m.id, name: m.name, handle: m.handle, kind: "human", via, scopes: ["read", "write"], projects: null };
+  }
+
   /** The built-in AI assistant: an agent member like any other, so approvals, holds, audit and undo apply to it. */
   assistantActor(): Actor {
     let m = this.db.get("members", "SELECT * FROM members WHERE handle = ?", "cadenca-ai");

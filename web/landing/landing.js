@@ -70,4 +70,42 @@
   const onScroll = () => nav.classList.toggle("scrolled", scrollY > 40);
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
+
+  // ---- small screens: menu button + fit the hero dashboard mock ----
+  const mq = matchMedia("(max-width: 1099.98px)");
+  const pill = $(".nav-pill");
+  if (pill) {
+    pill.id = pill.id || "nav-menu";
+    const btn = document.createElement("button");
+    btn.className = "nav-toggle";
+    btn.type = "button";
+    btn.setAttribute("aria-label", "Menu");
+    btn.setAttribute("aria-controls", pill.id);
+    btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = "<i></i><i></i><i></i>";
+    nav.appendChild(btn);
+    const setOpen = (o) => { nav.classList.toggle("open", o); btn.setAttribute("aria-expanded", String(o)); };
+    btn.addEventListener("click", () => setOpen(!nav.classList.contains("open")));
+    pill.addEventListener("click", (e) => { if (e.target.closest("a")) setOpen(false); });
+    document.addEventListener("click", (e) => { if (!nav.contains(e.target)) setOpen(false); });
+    mq.addEventListener("change", () => setOpen(false));
+  }
+  const hd = $(".hd");
+  const fitHero = () => {
+    if (!hd) return;
+    if (!mq.matches) { hd.style.zoom = ""; return; }
+    const ps = getComputedStyle(hd.parentElement);
+    const avail = hd.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+    hd.style.zoom = String(Math.min(1, avail / 828));
+  };
+  addEventListener("resize", fitHero);
+  fitHero();
+})();
+
+// footer status: ask the engine instead of claiming it
+(() => {
+  const el = document.getElementById("sys-status");
+  if (!el) return;
+  const set = (ok) => { el.classList.toggle("down", !ok); el.lastChild.textContent = ok ? "All systems operational" : "Status unavailable"; };
+  fetch("/api/v1/meta/info", { cache: "no-store" }).then((r) => set(r.ok)).catch(() => set(false));
 })();

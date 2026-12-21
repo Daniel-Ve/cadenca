@@ -360,3 +360,113 @@ describe("hosted accounts (wallet sign-in)", () => {
     }
   });
 });
+
+describe("hosted accounts: teams, deletion, usage ledger, backups", () => {
+  it("shares a workspace with a teammate, keeps owner settings owner-only, deletes cleanly", async () => {
+    const { mkdtempSync, rmSync, existsSync, readdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { secp256k1 } = await import("@noble/curves/secp256k1.js");
+    const { keccak_256 } = await import("@noble/hashes/sha3.js");
+    const { personalMessageHash } = await import("../src/hosted/siwe.js");
+    const { Tenants, costUsd } = await import("../src/hosted/tenants.js");
+    const { serve } = await import("../src/http/server.js");
+
+    process.env.CADENCA_PUBLIC_URL = "https://cadenca.example";
+    process.env.CADENCA_ADMIN_PASSWORD = "owner pass";
+    const home = mkdtempSync(join(tmpdir(), "cadenca-team-"));
+    const main = new Cadenca({ home, demo: true });
+    const tenants = new Tenants(home, main);
+    const server = await serve(main, { port: 0, tenants });
+    const port = (server.address() as import("node:net").AddressInfo).port;
+    const call = (path: string, init: { method?: string; headers?: Record<string, string>; body?: unknown; form?: string } = {}) =>
+      new Promise<{ status: number; headers: import("node:http").IncomingHttpHeaders; json: any }>((ok, fail) => {
+        const body = init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body));
+        const ctype = init.form ? "application/x-www-form-urlencoded" : "application/json";
+        const req = (require("node:http") as typeof import("node:http")).request(
+          { host: "127.0.0.1", port, path, method: init.method ?? (body ? "POST" : "GET"), headers: { host: "cadenca.example", ...(body ? { "content-type": ctype, "content-length": String(Buffer.byteLength(body)) } : {}), ...init.headers } },
+          (res) => {
+            let t = "";
+            res.on("data", (c) => (t += c));
+            res.on("end", () => { let json: any = t; try { json = JSON.parse(t); } catch { /* text */ } ok({ status: res.statusCode ?? 0, headers: res.headers, json }); });
+          },
+        );
+        req.on("error", fail);
+        if (body) req.write(body);
+        req.end();
+      });
+    const wallet = () => {
+      const sk = secp256k1.utils.randomSecretKey();
+      const address = "0x" + Buffer.from(keccak_256(secp256k1.getPublicKey(sk, false).subarray(1)).subarray(12)).toString("hex");
+      return { address, sign: (m: string) => { const r = secp256k1.sign(personalMessageHash(m), sk, { prehash: false, format: "recovered" }); return "0x" + Buffer.from(r.subarray(1)).toString("hex") + (27 + r[0]).toString(16); } };
+    };
+    const signIn = async (w: ReturnType<typeof wallet>) => {
+      const n = await call("/auth/wallet/nonce", { body: { address: w.address } });
+      const v = await call("/auth/wallet/verify", { body: { message: n.json.message, signature: w.sign(n.json.message) } });
+      return String(v.headers["set-cookie"]).split(";")[0];
+    };
+    const as = (cookie: string) => ({ cookie, "x-cadenca-console": "1" });
+    try {
+      expect((await call("/healthz")).json).toBe("ok");
+      const owner = wallet(), mate = wallet();
+      const oc = await signIn(owner);
+      const mc = await signIn(mate);
+      const task = (await call("/api/v1/tools/task_quick_add", { headers: as(oc), body: { line: "Shared roadmap in:WEB" } })).json.result.id;
+
+      // owner invites the teammate by address
+      expect((await call("/api/v1/account/members", { headers: as(oc), body: { address: "nope" } })).status).toBe(400);
+      expect((await call("/api/v1/account/members", { headers: as(oc), body: { address: mate.address } })).status).toBe(200);
+      const acc = (await call("/api/v1/account", { headers: { cookie: mc } })).json;
+      expect(acc.workspaces.map((w: any) => w.role)).toEqual(["owner", "member"]);
+      const shared = acc.workspaces.find((w: any) => w.role === "member").ws;
+
+      // teammate switches in, works on tasks, but cannot change owner settings or invite people
+      expect((await call("/api/v1/account/switch", { headers: as(mc), body: { ws: shared } })).status).toBe(200);
+      expect((await call("/api/v1/tools/task_get", { headers: as(mc), body: { id: task } })).json.result.title).toBe("Shared roadmap");
+      const moved = await call("/api/v1/tools/task_move", { headers: as(mc), body: { id: task, status: "in_progress" } });
+      expect(moved.status).toBe(200);
+      expect((await call("/api/v1/policy", { method: "PUT", headers: as(mc), body: { task_delete: false } })).status).toBe(403);
+      expect((await call("/api/v1/export", { headers: { cookie: mc } })).status).toBe(403);
+      expect((await call("/api/v1/account/members", { headers: as(mc), body: { address: wallet().address } })).status).toBe(403);
+      const feed = (await call("/api/v1/tools/activity_feed", { headers: as(oc), body: { limit: 5 } })).json.result;
+      expect(JSON.stringify(feed)).toContain(mate.address.slice(0, 6));
+      // a stranger cannot switch into it
+      const sc = await signIn(wallet());
+      expect((await call("/api/v1/account/switch", { headers: as(sc), body: { ws: shared } })).status).toBe(403);
+
+      // removing the teammate takes effect on their next request
+      expect((await call("/api/v1/account/members/" + mate.address, { method: "DELETE", headers: as(oc) })).status).toBe(200);
+      expect((await call("/api/v1/tools/task_get", { headers: as(mc), body: { id: task } })).json.result?.title).not.toBe("Shared roadmap");
+
+      // usage ledger and the owner-only report
+      tenants.recordUsage(tenants.account(owner.address)!.ws, { model: "claude-opus-5-5", input: 1_000_000, output: 100_000, cache_read: 0, cache_write: 0 });
+      expect(costUsd("claude-opus-5-5", { input: 1_000_000, output: 100_000, cache_read: 0, cache_write: 0 })).toBeCloseTo(6, 5);
+      expect((await call("/api/v1/admin/usage", { headers: { cookie: oc } })).status).toBe(403);
+      const pw = await call("/auth/password", { form: "password=owner+pass" });
+      const admin = String(pw.headers["set-cookie"]).split(";")[0];
+      const usage = (await call("/api/v1/admin/usage", { headers: { cookie: admin } })).json;
+      expect(usage.today_usd).toBeCloseTo(6, 2);
+      expect(usage.rows[0].address).toBe(owner.address);
+
+      // backups copy every database
+      const b = (await call("/api/v1/admin/backup", { method: "POST", headers: as(admin) })).json;
+      expect(b.files).toBe(5);
+      expect(readdirSync(b.folder).sort()).toContain("accounts.db");
+
+      // deleting needs the address typed back, then removes the workspace
+      const ws = tenants.account(owner.address)!.ws;
+      expect((await call("/api/v1/account", { method: "DELETE", headers: as(oc), body: { confirm: "yes" } })).status).toBe(400);
+      expect((await call("/api/v1/account", { method: "DELETE", headers: as(oc), body: { confirm: owner.address } })).status).toBe(200);
+      expect(existsSync(join(home, "workspaces", ws))).toBe(false);
+      expect((await call("/app", { headers: { cookie: oc } })).status).toBe(302);
+      expect(tenants.count()).toBe(2);
+    } finally {
+      await new Promise((r) => server.close(r));
+      tenants.close();
+      main.close();
+      delete process.env.CADENCA_PUBLIC_URL;
+      delete process.env.CADENCA_ADMIN_PASSWORD;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

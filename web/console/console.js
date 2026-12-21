@@ -548,7 +548,7 @@
   };
 
   // ───────────── settings ─────────────
-  views.settings = async () => {
+  const settingsBase = async () => {
     const [policy, autos, hooks] = await Promise.all([api("/policy"), call("automation_list"), call("webhook_list")]);
     const sw = (k, label, hint) => `<div class="set-row"><div><b>${label}</b><div class="muted" style="font-size:12.5px">${hint}</div></div><label class="switch"><input type="checkbox" data-pol="${k}" ${policy[k] ? "checked" : ""}><span></span></label></div>`;
     view.innerHTML = `
@@ -819,6 +819,79 @@
       $("#live-text").textContent = "Reconnecting…";
     };
   }
+
+  // ───────── account, team, AI usage (hosted mode) ─────────
+  const short = (a) => (a ? a.slice(0, 6) + "…" + a.slice(-4) : "");
+  views.settings = async () => {
+    await settingsBase();
+    const grid = view.querySelector(".grid") || view;
+    const [session, acc] = await Promise.all([fetch("/api/v1/meta/session").then((r) => r.json()), api("/account").catch(() => null)]);
+    const cards = [];
+    if (acc && acc.address) {
+      const ws = acc.workspaces.map((w) => `<div class="set-row"><div><b>${esc(w.label)}</b><div class="muted mono" style="font-size:11.5px">${w.role === "owner" ? "you own it" : "you can view and edit tasks"}</div></div>${w.current ? '<span class="pill green">Open</span>' : `<button class="btn sm" data-switch="${esc(w.ws)}">Switch</button>`}</div>`).join("");
+      const team = acc.role === "owner"
+        ? `<h3 style="margin-top:16px">Team · wallets that can open this workspace</h3>
+          ${acc.members.map((m) => `<div class="set-row"><div><b class="mono" style="font-size:12.5px">${esc(short(m.address))}</b><div class="muted" style="font-size:12px">${m.has_account ? "has signed in" : "has not signed in yet"} · added ${esc(m.added_at.slice(0, 10))}</div></div><button class="btn sm danger" data-unshare="${esc(m.address)}">Remove</button></div>`).join("") || '<div class="muted" style="font-size:13px">Only you so far. Add a teammate by wallet address: they sign in with that wallet and find this workspace under “Switch”.</div>'}
+          <form id="share" class="row" style="margin-top:10px"><input class="field mono" name="address" placeholder="0x… teammate wallet" style="flex:1" required pattern="0x[0-9a-fA-F]{40}"><button class="btn lime">Add</button></form>
+          <p class="muted" style="font-size:12px;margin-top:6px">Teammates can work on tasks, sprints, canvas and meetings, approve agent requests and make their own agent tokens. Policy, import/export and team settings stay with you.</p>`
+        : '<p class="muted" style="font-size:13px;margin-top:12px">You are a teammate in this workspace. Its owner manages policy, data and team access.</p>';
+      cards.push(`<div class="card"><h3>Account · <span class="mono" style="font-size:13px">${esc(short(acc.address))}</span></h3>${ws}${team}</div>`);
+      if (acc.own_workspace) {
+        cards.push(`<div class="card danger-zone"><h3>Delete my account</h3><p class="muted" style="font-size:13px">Deletes your own workspace for good: projects, tasks, agent tokens and team access. Export it first if you want a copy. Workspaces others shared with you are not affected.</p><div class="row" style="margin-top:10px">${acc.role === "owner" ? '<a class="btn" href="/api/v1/export">Export first</a>' : ""}<button class="btn danger" id="del-acc">Delete account…</button></div></div>`);
+      }
+    }
+    if (session.accounts && !session.account) {
+      const u = await api("/admin/usage?days=7").catch(() => null);
+      if (u && u.hosted) {
+        const who = (r) => (r.address && r.address.startsWith("0x") ? short(r.address) : r.address);
+        const rows = u.rows.slice(0, 12).map((r) => `<tr><td class="mono">${esc(who(r))}</td><td>${r.requests}</td><td>${(r.input / 1000).toFixed(0)}k / ${(r.output / 1000).toFixed(0)}k</td><td><b>$${r.today_usd.toFixed(2)}</b></td><td>$${r.usd.toFixed(2)}</td></tr>`).join("");
+        const stat = (label, value) => `<div><div class="muted" style="font-size:12px">${label}</div><b style="font-size:26px">${value}</b></div>`;
+        cards.push(`<div class="card" style="grid-column:1/-1"><h3>AI usage · server owner only</h3>
+          <div class="row" style="gap:28px;margin:6px 0 12px;flex-wrap:wrap">${stat("Today (est.)", "$" + u.today_usd.toFixed(2))}${stat("Last 7 days", "$" + u.total_usd.toFixed(2))}${stat("Assistant calls", u.requests)}${stat("Wallet accounts", u.accounts)}</div>
+          ${rows ? `<div class="table-wrap"><table class="usage-tbl"><tr><th>Account</th><th>Calls</th><th>Tokens in / out</th><th>Today</th><th>7 days</th></tr>${rows}</table></div>` : '<div class="muted">No assistant use yet.</div>'}
+          <p class="muted" style="font-size:12px;margin-top:8px">Estimated from token counts at list prices. ${u.alert_usd ? `Daily alert at $${u.alert_usd}.` : "Set CADENCA_USAGE_ALERT_USD (and CADENCA_ALERT_WEBHOOK) on the server for a daily spend alert."} Backups run daily and keep 14 days.</p>
+          <div class="row" style="margin-top:8px"><button class="btn" id="backup-now">Back up now</button></div></div>`);
+      }
+    }
+    if (!cards.length) return;
+    grid.insertAdjacentHTML("afterbegin", cards.join(""));
+    $$("[data-switch]").forEach((b) => (b.onclick = async () => (await act(() => api("/account/switch", { body: { ws: b.dataset.switch } }))) && location.assign("/app")));
+    $$("[data-unshare]").forEach((b) => (b.onclick = async () => confirm("Remove " + short(b.dataset.unshare) + " from this workspace?") && (await act(() => api("/account/members/" + b.dataset.unshare, { method: "DELETE" }), "Removed")) && views.settings()));
+    const share = $("#share");
+    if (share) {
+      share.onsubmit = async (e) => {
+        e.preventDefault();
+        const address = String(new FormData(e.target).get("address")).trim();
+        if (await act(() => api("/account/members", { body: { address } }), "Teammate added")) views.settings();
+      };
+    }
+    const del = $("#del-acc");
+    if (del) {
+      del.onclick = () => {
+        const body = modal(`<h2 class="h1" style="font-size:30px;margin-bottom:8px">Delete your account?</h2><p>This removes your workspace and everything in it. It cannot be undone.</p><p class="muted" style="font-size:13px">Type your wallet address to confirm:</p><form id="delf" class="grid"><input class="field mono" name="confirm" placeholder="${esc(acc.address)}" autocomplete="off" required><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn danger">Delete forever</button></div></form>`);
+        $("#delf", body).onsubmit = async (e) => {
+          e.preventDefault();
+          const typed = String(new FormData(e.target).get("confirm")).trim();
+          if (await act(() => api("/account", { method: "DELETE", body: { confirm: typed } }))) location.assign("/");
+        };
+      };
+    }
+    const bk = $("#backup-now");
+    if (bk) bk.onclick = () => act(() => api("/admin/backup", { body: {} }), (r) => (r.files ? `Backed up ${r.files} databases` : "Backup done"));
+  };
+
+  // sidebar: switch between workspaces this wallet can open
+  api("/account")
+    .then((acc) => {
+      if (!acc || !acc.workspaces || acc.workspaces.length < 2) return;
+      const sel = document.createElement("select");
+      sel.className = "field ws-switch";
+      sel.setAttribute("aria-label", "Workspace");
+      sel.innerHTML = acc.workspaces.map((w) => `<option value="${esc(w.ws)}" ${w.current ? "selected" : ""}>${esc(w.label)}</option>`).join("");
+      sel.onchange = async () => (await act(() => api("/account/switch", { body: { ws: sel.value } }))) && location.assign("/app");
+      $("#account").before(sel);
+    })
+    .catch(() => {});
 
   (async () => {
     $("#mcp-url").textContent = location.origin + "/mcp";

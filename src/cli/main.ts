@@ -192,7 +192,20 @@ async function main() {
       console.log(`  Site      http://localhost:${port}/`);
       console.log(`  Console   http://localhost:${port}/app`);
       console.log(`  MCP       http://localhost:${port}/mcp   ${c.dim(`(${TOOLS.length} tools)`)}`);
-      if (tenants) console.log(`  Accounts  wallet sign-in on  ${c.dim(`(${tenants.count()} accounts)`)}`);
+      if (tenants) {
+        console.log(`  Accounts  wallet sign-in on  ${c.dim(`(${tenants.count()} accounts)`)}`);
+        // daily copy of every database, 14 days kept (CADENCA_BACKUP_DIR to put them elsewhere)
+        const runBackup = () => {
+          try {
+            const b = tenants.backup(process.env.CADENCA_BACKUP_DIR || undefined);
+            console.log(`[backup] ${b.files} database(s) → ${b.folder}`);
+          } catch (e) {
+            console.error(`[backup] failed: ${(e as Error).message}`);
+          }
+        };
+        setTimeout(runBackup, 2 * 60_000).unref();
+        setInterval(runBackup, 24 * 3600_000).unref();
+      }
       console.log(`  Data      ${home()}${fresh && !args.flags.empty ? c.dim("  (demo workspace created)") : ""}\n`);
       if (args.flags["no-open"]) console.log(`  Sign in:  ${url}\n`);
       else {
