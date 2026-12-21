@@ -34,6 +34,16 @@
   .wallet:disabled { opacity:.55; cursor:progress; transform:none; }
   .wallet img, .wallet .ph { width:30px; height:30px; border-radius:8px; flex:none; }
   .wallet .ph { display:grid; place-items:center; background:var(--lime); font-weight:700; }
+  .group { font: 500 11px/1 "IBM Plex Mono", monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 14px 2px 2px; }
+  .wallet.wc span:not(.go) { display: flex; flex-direction: column; text-align: left; }
+  .wallet small { font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 8px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 6px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcf7; color: var(--ink); text-decoration: none; font-size: 12.5px; font-weight: 500; text-align: center; transition: border-color .15s, transform .15s; }
+  .tile:hover { border-color: #c9cdb8; background: #fff; transform: translateY(-1px); }
+  .tile img, .tile .ph { width: 36px; height: 36px; border-radius: 10px; }
+  .more { margin-top: 10px; }
+  .more summary { cursor: pointer; font-size: 13.5px; font-weight: 500; color: var(--ink-2, #3b3d3f); padding: 6px 2px; }
+  .wallet .go { white-space: nowrap; }
   .wallet .go { margin-left:auto; color:var(--muted); font-size:13px; }
   .empty { padding:14px 16px; border:1px dashed #cfd3c0; border-radius:14px; color:var(--ink-2); font-size:14px; }
   .status { min-height:22px; margin:16px 0 0; font-size:14px; color:var(--ink-2); }
@@ -69,7 +79,7 @@
     <ul class="facts">
       <li>You only sign a message. No transaction, no gas, no token approvals.</li>
       <li>Each wallet gets its own workspace, AI assistant and MCP tokens for your agents.</li>
-      <li>Works with MetaMask, Rabby, Coinbase Wallet, OKX, Brave and other browser wallets.</li>
+      <li>Works with any Ethereum wallet: browser extensions, wallet apps on your phone, and WalletConnect.</li>
     </ul>
     <p class="owner">By connecting you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
     <p class="owner" id="owner" hidden>Running this server? <a href="/auth/password">Owner sign-in</a></p>
@@ -100,31 +110,86 @@
     found.set(d.info.rdns || d.info.uuid, d);
     render();
   });
-  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  setTimeout(() => window.dispatchEvent(new Event("eip6963:requestProvider")), 0);
   setTimeout(render, 450);
 
-  let rendered = false;
-  function render() {
-    const items = [...found.values()];
-    if (!items.length && window.ethereum) items.push({ info: { name: window.ethereum.isMetaMask ? "MetaMask" : "Browser wallet", icon: "", rdns: "injected" }, provider: window.ethereum });
-    if (!items.length) {
-      if (rendered) return;
-      rendered = true;
-      const here = location.host + location.pathname;
-      list.innerHTML = `
-        <div class="empty">No wallet found in this browser. On a phone, open this page inside your wallet app; on a computer, install a wallet extension.</div>
-        <a class="wallet" href="https://metamask.app.link/dapp/${esc(here)}"><span class="ph">M</span>Open in MetaMask app<span class="go">↗</span></a>
-        <a class="wallet" href="https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(location.href)}"><span class="ph">C</span>Open in Coinbase Wallet app<span class="go">↗</span></a>
-        <a class="wallet" href="https://metamask.io/download/" target="_blank" rel="noopener"><span class="ph">+</span>Get a wallet extension<span class="go">↗</span></a>`;
-      return;
+  // known wallets: logo, how to open this page inside the app on a phone, where to get it on a computer
+  const W = "/img/wallets/";
+  const KNOWN = [
+    { id: "metamask", name: "MetaMask", rdns: ["io.metamask", "io.metamask.flask"], app: (u) => "https://metamask.app.link/dapp/" + u.replace(/^https?:\/\//, ""), get: "https://metamask.io/download/" },
+    { id: "trust", name: "Trust Wallet", rdns: ["com.trustwallet.app"], app: (u) => "https://link.trustwallet.com/open_url?coin_id=60&url=" + encodeURIComponent(u), get: "https://trustwallet.com/download" },
+    { id: "coinbase", name: "Coinbase Wallet", rdns: ["com.coinbase.wallet"], app: (u) => "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(u), get: "https://www.coinbase.com/wallet/downloads" },
+    { id: "okx", name: "OKX Wallet", rdns: ["com.okex.wallet"], app: (u) => "https://www.okx.com/download?deeplink=" + encodeURIComponent("okx://wallet/dapp/url?dappUrl=" + encodeURIComponent(u)), get: "https://web3.okx.com/download" },
+    { id: "phantom", name: "Phantom", rdns: ["app.phantom"], app: (u) => "https://phantom.app/ul/browse/" + encodeURIComponent(u) + "?ref=" + encodeURIComponent(location.origin), get: "https://phantom.com/download" },
+    { id: "rabby", name: "Rabby", rdns: ["io.rabby"], get: "https://rabby.io/" },
+    { id: "rainbow", name: "Rainbow", rdns: ["me.rainbow"], get: "https://rainbow.me/" },
+    { id: "zerion", name: "Zerion", rdns: ["io.zerion.wallet"], get: "https://zerion.io/" },
+    { id: "bitget", name: "Bitget Wallet", rdns: ["com.bitget.web3"], get: "https://web3.bitget.com/" },
+  ];
+  const knownFor = (info) => KNOWN.find((k) => k.rdns.includes(info.rdns) || k.name.toLowerCase() === String(info.name).toLowerCase());
+  const iconFor = (info) => info.icon || (knownFor(info) ? W + knownFor(info).id + ".png" : "");
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  const logo = (src, name) => (src ? `<img src="${esc(src)}" alt="" />` : `<span class="ph">${esc((name || "W")[0])}</span>`);
+  let wcProject = null;
+  fetch("/api/v1/meta/session").then((r) => r.json()).then((s) => { wcProject = s.walletconnect || null; if (wcProject) render(true); }).catch(() => {});
+
+  let settled = false;
+  function render(force) {
+    const installed = [...found.values()];
+    if (!installed.length && window.ethereum) {
+      const e = window.ethereum;
+      const k = KNOWN.find((x) => (x.id === "metamask" && e.isMetaMask) || (x.id === "trust" && e.isTrust) || (x.id === "coinbase" && e.isCoinbaseWallet) || (x.id === "okx" && e.isOkxWallet) || (x.id === "phantom" && e.isPhantom) || (x.id === "rabby" && e.isRabby) || (x.id === "rainbow" && e.isRainbow) || (x.id === "zerion" && e.isZerion) || (x.id === "bitget" && e.isBitKeep));
+      installed.push({ info: { name: k ? k.name : "Browser wallet", icon: k ? W + k.id + ".png" : "", rdns: "injected" }, provider: e });
     }
-    rendered = true;
-    list.innerHTML = items.map((w, i) => `
-      <button class="wallet" data-i="${i}">
-        ${w.info.icon ? `<img src="${esc(w.info.icon)}" alt="" />` : `<span class="ph">${esc(w.info.name[0] || "W")}</span>`}
-        ${esc(w.info.name)}<span class="go">Connect →</span>
-      </button>`).join("");
-    list.querySelectorAll("button.wallet").forEach((b) => b.addEventListener("click", () => connect(items[Number(b.dataset.i)], b)));
+    if (settled && !force && !installed.length) return;
+    settled = true;
+    let html = "";
+    if (installed.length) {
+      html += `<div class="group">Found in this browser</div>` + installed.map((w, i) => `
+        <button class="wallet" data-i="${i}">${logo(iconFor(w.info), w.info.name)}${esc(w.info.name)}<span class="go">Connect →</span></button>`).join("");
+    }
+    if (wcProject) {
+      html += `<button class="wallet wc" id="wc">${logo(W + "walletconnect.png")}<span>WalletConnect<small>Scan a QR code with any of 300+ wallets</small></span><span class="go">QR →</span></button>`;
+    }
+    if (mobile && !installed.length) {
+      const url = location.href;
+      html += `<div class="group">Open this page in your wallet app</div><div class="grid">` +
+        KNOWN.filter((k) => k.app).map((k) => `<a class="tile" href="${esc(k.app(url))}">${logo(W + k.id + ".png")}<span>${esc(k.name)}</span></a>`).join("") + `</div>`;
+    }
+    if (!installed.length && !mobile) {
+      html += `<div class="empty">No wallet extension found in this browser.${wcProject ? " Use WalletConnect above with a phone wallet, or install one:" : " Install one, then reload this page:"}</div>`;
+    }
+    if (!installed.length || !mobile) {
+      html += `<details class="more" ${installed.length || mobile ? "" : "open"}><summary>${installed.length ? "Other wallets" : "Get a wallet"}</summary><div class="grid">` +
+        KNOWN.map((k) => `<a class="tile" href="${esc(k.get)}" target="_blank" rel="noopener">${logo(W + k.id + ".png")}<span>${esc(k.name)}</span></a>`).join("") + `</div></details>`;
+    }
+    list.innerHTML = html;
+    list.querySelectorAll("button.wallet[data-i]").forEach((b) => b.addEventListener("click", () => connect(installed[Number(b.dataset.i)], b)));
+    const wc = document.getElementById("wc");
+    if (wc) wc.addEventListener("click", connectWalletConnect);
+  }
+
+  function loadScript(src) {
+    return new Promise((ok, fail) => {
+      if (window.CadencaWalletConnect) return ok();
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = () => fail(new Error("Could not load WalletConnect. Check your connection."));
+      document.head.appendChild(s);
+    });
+  }
+  async function connectWalletConnect() {
+    try {
+      say("Loading WalletConnect…");
+      await loadScript("/vendor/walletconnect.js");
+      say("Scan the QR code with your wallet app, or pick your wallet.");
+      const provider = await window.CadencaWalletConnect.connect(wcProject);
+      await connect({ info: { name: "your wallet" }, provider });
+    } catch (e) {
+      const closed = /closed|reject|cancel|User/i.test(e?.message || "");
+      say(closed ? "WalletConnect was closed. Nothing was signed." : e?.message || "WalletConnect failed. Try again.", "err");
+    }
   }
 
   const utf8Hex = (s) => "0x" + [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -137,6 +202,7 @@
 
   async function connect(w, button) {
     const buttons = list.querySelectorAll("button.wallet");
+    if (w.provider.session) say("Confirm in your wallet app…");
     buttons.forEach((b) => (b.disabled = true));
     try {
       say(`Asking ${w.info.name} for your address…`);

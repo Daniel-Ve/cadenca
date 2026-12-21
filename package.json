@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "verify": "tsx src/cli/main.ts verify",
-    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json"
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && npm run build:wc",
+    "build:wc": "esbuild web/vendor-src/walletconnect.js --bundle --minify --format=iife --target=es2020 --outfile=web/landing/vendor/walletconnect.js"
   },
   "files": [
     "dist",
@@ -45,6 +46,9 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "@walletconnect/ethereum-provider": "^2.26.2",
+    "@walletconnect/modal": "^2.7.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

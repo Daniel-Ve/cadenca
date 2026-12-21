@@ -283,7 +283,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
   api.get("/meta/info", (_req, res) => res.json({ name: "cadenca-mcp", version: VERSION, mcp: "/mcp", tools: toolMeta().length }));
   api.get("/meta/session", (req, res) => {
     const c = consoleOf(req);
-    res.json({ console: !!c, account: c?.address ?? null, role: c?.role ?? null, accounts: !!tenants, password: !!pub.password });
+    res.json({ console: !!c, account: c?.address ?? null, role: c?.role ?? null, accounts: !!tenants, password: !!pub.password, walletconnect: tenants ? process.env.CADENCA_WALLETCONNECT_PROJECT_ID || null : null });
   });
 
   api.post("/tools/:name", auth("read"), async (req, res) => {

@@ -45,7 +45,7 @@ On first start a demo team is created (Maya Lin and five teammates, four project
 | **Human control** | Risky agent actions wait for approval; hold a project to make agents read-only there; recorded changes can be undone; live activity feed |
 | **Automations & webhooks** | Automation rules you can pause; HMAC-signed webhooks with 3 retries and a test ping; saved views |
 | **Agent tokens** | Per-agent tokens with read / write / admin scopes; ready-made configs from `cadenca connect` |
-| **Wallet accounts** (hosted) | Sign-In with Ethereum (EIP-4361) through any EIP-6963 browser wallet; no gas; one private workspace per wallet |
+| **Wallet accounts** (hosted) | Sign-In with Ethereum (EIP-4361): any browser wallet (EIP-6963), "open in app" links for MetaMask, Trust, Coinbase, OKX and Phantom, and WalletConnect QR for 300+ wallets; no gas; one private workspace per wallet |
 | **Teams** (hosted) | Owner adds teammates by wallet address; teammates switch between workspaces; owner-only policy and data settings |
 | **Your data** (hosted) | Export a workspace as JSON, import it, delete the account and workspace for good |
 | **Operations** (hosted) | AI usage and estimated cost per account, optional daily spend alert, daily backups kept 14 days, `/healthz` for uptime checks |
@@ -208,7 +208,7 @@ curl -X POST http://localhost:8790/api/v1/tools/task_quick_add \
 
 Set `CADENCA_ACCOUNTS=1` (with `CADENCA_PUBLIC_URL`) and the server becomes multi-user:
 
-- People open `/signin` and connect a browser wallet (MetaMask, Rabby, Coinbase Wallet, OKX, Brave… found through EIP-6963). They sign a Sign-In with Ethereum message (EIP-4361): no transaction, no gas.
+- People open `/signin` and connect a browser wallet (any wallet that announces itself through EIP-6963), open the page inside a phone wallet app, or scan a WalletConnect QR code. WalletConnect appears once `CADENCA_WALLETCONNECT_PROJECT_ID` is set (free project id from dashboard.reown.com). They sign a Sign-In with Ethereum message (EIP-4361): no transaction, no gas.
 - The first sign-in creates an account and a private workspace with sample projects. Each workspace is its own SQLite file in `workspaces/<id>/`, opened on demand and closed when idle.
 - Agent tokens made in a workspace only reach that workspace, over REST and MCP.
 - The built-in assistant uses the server's `ANTHROPIC_API_KEY` for every workspace.
