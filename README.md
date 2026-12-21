@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/logo-light.png">
+    <img src=".github/logo.png" alt="Cadenca logo" width="96">
+  </picture>
+</p>
+
 # Cadenca — workspace engine for AI agents (MCP)
 
 **Live: [cadenca.xyz](https://cadenca.xyz)** · connect a wallet, get a free workspace. Or run it yourself.
