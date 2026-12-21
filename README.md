@@ -7,7 +7,7 @@
 
 # Cadenca — workspace engine for AI agents (MCP)
 
-**Live: [cadenca.xyz](https://cadenca.xyz)** · connect a wallet, get a free workspace. Or run it yourself.
+**Live: [cadenca.xyz](https://cadenca.xyz)** · connect a wallet, get a free workspace. Or run it yourself. · Follow [@usecadenca](https://x.com/usecadenca) on X.
 
 Cadenca is a project workspace that both people and AI agents can work in: tasks, boards, sprints, design screens, meetings and reports.
 Agents connect over **MCP** (Claude Code, Cursor, VS Code, Claude Desktop, anything that speaks MCP). You watch and steer from the **console** in your browser.

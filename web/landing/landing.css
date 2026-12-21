@@ -50,7 +50,7 @@ img { display: block; }
 .brand svg { width: 2.8rem; height: 2.8rem; color: var(--ink); }
 .avail { margin-left: 1.8rem; display: inline-flex; align-items: center; gap: 0.7rem; height: 2.5rem; padding: 0 1.1rem; font-size: 1.2rem; font-weight: 500; background: rgba(255,255,255,.7); border: 1px solid #dcded3; border-radius: 5rem; }
 .avail i, .status i { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--green-2); box-shadow: 0 0 0 0.3rem rgba(43,182,115,.15); }
-.nav-pill { position: absolute; left: 51rem; width: 60rem; height: 4.1rem; display: flex; justify-content: center; align-items: center; gap: 2.4rem; background: rgba(255,255,255,.72); border: 1px solid #d9dbd0; border-radius: 5rem; font-size: 1.45rem; font-weight: 500; box-shadow: 0 0.2rem 0.8rem rgba(0,0,0,.03); }
+.nav-pill { position: absolute; left: 48.5rem; width: 65rem; height: 4.1rem; display: flex; justify-content: center; align-items: center; gap: 2.4rem; background: rgba(255,255,255,.72); border: 1px solid #d9dbd0; border-radius: 5rem; font-size: 1.45rem; font-weight: 500; box-shadow: 0 0.2rem 0.8rem rgba(0,0,0,.03); }
 .nav-pill a:hover { color: var(--green); }
 .gh-link { display: inline-flex; align-items: center; gap: 0.6rem; }
 .gh-link svg { width: 1.6rem; height: 1.6rem; }
