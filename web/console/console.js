@@ -822,6 +822,14 @@
 
   (async () => {
     $("#mcp-url").textContent = location.origin + "/mcp";
+    fetch("/api/v1/meta/session").then((r) => r.json()).then((s) => {
+      if (s.account) $("#account-who").textContent = s.account.slice(0, 6) + "…" + s.account.slice(-4);
+      $("#account-who").title = s.account || "Workspace owner";
+    }).catch(() => {});
+    $("#sign-out").addEventListener("click", async () => {
+      await fetch("/auth/logout", { method: "POST" }).catch(() => {});
+      location.assign("/");
+    });
     try {
       await loadBasics();
     } catch (e) {

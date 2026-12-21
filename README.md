@@ -174,6 +174,18 @@ curl -X POST http://localhost:8790/api/v1/tools/task_quick_add \
 
 `GET /api/v1/meta/tools` lists the tools; `GET /api/v1/events` streams events (SSE).
 
+## Hosted mode: anyone signs in with a wallet
+
+Set `CADENCA_ACCOUNTS=1` (with `CADENCA_PUBLIC_URL`) and the server becomes multi-user:
+
+- People open `/signin` and connect a browser wallet (MetaMask, Rabby, Coinbase Wallet, OKX, Brave… found through EIP-6963). They sign a Sign-In with Ethereum message (EIP-4361): no transaction, no gas.
+- The first sign-in creates an account and a private workspace with sample projects. Each workspace is its own SQLite file in `workspaces/<id>/`, opened on demand and closed when idle.
+- Agent tokens made in a workspace only reach that workspace, over REST and MCP.
+- The built-in assistant uses the server's `ANTHROPIC_API_KEY` for every workspace.
+- `CADENCA_ADMIN_PASSWORD` still opens the server's own workspace ("Owner sign-in").
+
+Only wallets that sign with a plain key (EOA) are supported; smart-contract wallets (EIP-1271) are not yet.
+
 ## Layout
 
 ```

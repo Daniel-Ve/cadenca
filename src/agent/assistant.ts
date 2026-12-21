@@ -60,6 +60,12 @@ export class Assistant {
   constructor(private app: Cadenca) {}
 
   /** The key is read from the server's environment only; it never reaches the browser. */
+  /** True while any conversation in this workspace is mid-turn (hosted mode keeps the workspace open). */
+  get busy(): boolean {
+    for (const c of this.conversations.values()) if (c.busy) return true;
+    return false;
+  }
+
   get configured(): boolean {
     return !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
   }

@@ -10,6 +10,8 @@ import type { Actor, CadencaEvent, Scope } from "../engine/engine.js";
 import { seedDemo } from "../engine/seed.js";
 import { CadencaError } from "../engine/util.js";
 import { ASSISTANT_MODEL } from "../agent/assistant.js";
+import { SiweIssuer, isAddress } from "../hosted/siwe.js";
+import type { Tenants } from "../hosted/tenants.js";
 import { buildMcpServer, VERSION } from "../mcp/server.js";
 import { invoke, toolMeta } from "../mcp/tools.js";
 
@@ -18,6 +20,8 @@ declare global {
   namespace Express {
     interface Request {
       actor?: Actor;
+      /** The workspace this request acts on (always the one app unless hosted accounts are on). */
+      cad?: Cadenca;
     }
   }
 }
@@ -56,10 +60,13 @@ export interface ServeOptions {
   host?: string;
   /** Allow requests whose Host header is not localhost (only for tests / reverse proxies you control). */
   allowAnyHost?: boolean;
+  /** Hosted mode: wallet accounts, each with its own workspace. */
+  tenants?: Tenants;
 }
 
-export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
-  const { engine } = app;
+export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?: Tenants } = {}) {
+  const tenants = opts.tenants ?? null;
+  const siwe = new SiweIssuer();
   const http = express();
   http.disable("x-powered-by");
   http.set("trust proxy", false);
@@ -84,7 +91,16 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
   });
 
   // ───────────── auth ─────────────
-  const isConsole = (req: Request) => engine.checkSession(cookie(req, "cad_session"));
+  /** The signed-in browser: a wallet account (hosted mode) or the owner of the main workspace. */
+  const consoleOf = (req: Request): { cad: Cadenca; address: string | null } | null => {
+    const s = cookie(req, "cad_session");
+    const t = tenants?.session(s);
+    if (t) return { cad: tenants!.get(t.ws), address: t.address };
+    return app.engine.checkSession(s) ? { cad: app, address: null } : null;
+  };
+  const isConsole = (req: Request) => !!consoleOf(req);
+  /** Which workspace issued a bearer token. */
+  const appForToken = (token: string) => (tenants ? tenants.get(tenants.wsForToken(token)) : app);
 
   function auth(scope: Scope | "console" = "read") {
     return (req: Request, res: Response, next: NextFunction) => {
@@ -92,15 +108,19 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
         const token = bearer(req);
         if (token) {
           if (scope === "console") throw new CadencaError("This endpoint is for the signed-in console only.", "forbidden");
-          const actor = engine.actorForToken(token, "rest");
+          const cad = appForToken(token);
+          const actor = cad.engine.actorForToken(token, "rest");
           if (!actor) throw new CadencaError("Unknown or revoked token.", "unauthorized", "Create one with `cadenca connect`.");
           req.actor = actor;
+          req.cad = cad;
           return next();
         }
-        if (isConsole(req)) {
+        const signed = consoleOf(req);
+        if (signed) {
           // cookie auth: require a custom header on writes so other sites cannot forge requests
           if (req.method !== "GET" && req.headers["x-cadenca-console"] !== "1") throw new CadencaError("Missing X-Cadenca-Console header.", "forbidden");
-          req.actor = engine.ownerActor("console");
+          req.actor = signed.cad.engine.ownerActor("console");
+          req.cad = signed.cad;
           return next();
         }
         res.setHeader("WWW-Authenticate", 'Bearer realm="cadenca-mcp"');
@@ -112,7 +132,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
   }
 
   http.get("/auth", (req, res) => {
-    const session = engine.redeemLoginKey(String(req.query.key ?? ""));
+    const session = app.engine.redeemLoginKey(String(req.query.key ?? ""));
     if (!session) {
       res.status(401).type("html").send(page("Sign-in link expired", "This link was already used or is older than 15 minutes. Run <code>cadenca open</code> for a fresh one."));
       return;
@@ -121,7 +141,8 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
     res.redirect(302, "/app");
   });
   http.post("/auth/logout", (req, res) => {
-    engine.endSession(cookie(req, "cad_session"));
+    app.engine.endSession(cookie(req, "cad_session"));
+    tenants?.endSession(cookie(req, "cad_session"));
     res.setHeader("Set-Cookie", `cad_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`);
     res.json({ ok: true });
   });
@@ -142,16 +163,77 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
       return;
     }
     failures.delete(ip);
-    setSession(res, engine.createSession());
+    setSession(res, app.engine.createSession());
     res.redirect(303, "/app");
+  });
+
+  // Owner password form (linked from /signin as "Server owner").
+  http.get("/auth/password", (_req, res) => {
+    if (!pub.password) {
+      res.status(404).type("html").send(page("Not available", "Password sign-in is turned off on this server."));
+      return;
+    }
+    res.type("html").send(signInPage());
+  });
+
+  // ───────────── wallet sign-in (hosted mode): Sign-In with Ethereum, one workspace per wallet ─────────────
+  const walletTries = new Map<string, { n: number; reset: number }>();
+  const tooMany = (req: Request) => {
+    const ip = String(req.headers["x-real-ip"] ?? req.socket.remoteAddress ?? "?");
+    const now = Date.now();
+    const w = walletTries.get(ip);
+    if (!w || w.reset < now) {
+      walletTries.set(ip, { n: 1, reset: now + 10 * 60_000 });
+      if (walletTries.size > 50_000) walletTries.clear();
+      return false;
+    }
+    return ++w.n > 40;
+  };
+  http.post("/auth/wallet/nonce", express.json({ limit: "4kb" }), (req, res) => {
+    try {
+      if (!tenants) throw new CadencaError("Wallet sign-in is not turned on on this server.", "not_found");
+      if (tooMany(req)) throw new CadencaError("Too many sign-in attempts. Wait a few minutes.", "rate_limited");
+      const address = req.body?.address;
+      if (!isAddress(address)) throw new CadencaError("Send the wallet address (0x… 40 hex characters).", "bad_request");
+      const host = (req.headers.host ?? "localhost").toLowerCase();
+      const proto = pub.https ? "https" : "http";
+      const { message } = siwe.issue({ domain: host, uri: `${proto}://${host}`, address, chainId: Number(req.body?.chainId) || 1 });
+      res.json({ message });
+    } catch (e) {
+      sendError(res, e);
+    }
+  });
+  http.post("/auth/wallet/verify", express.json({ limit: "16kb" }), (req, res) => {
+    try {
+      if (!tenants) throw new CadencaError("Wallet sign-in is not turned on on this server.", "not_found");
+      if (tooMany(req)) throw new CadencaError("Too many sign-in attempts. Wait a few minutes.", "rate_limited");
+      const message = String(req.body?.message ?? "");
+      const signature = String(req.body?.signature ?? "");
+      if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) throw new CadencaError("The wallet returned an unexpected signature format.", "bad_request");
+      // the message must be for this host: a signature collected by another site cannot sign in here
+      const host = (req.headers.host ?? "").toLowerCase();
+      if (!message.startsWith(host + " wants you to sign in")) throw new CadencaError("This sign-in message is for a different site.", "forbidden");
+      let address: string;
+      try {
+        address = siwe.verify(message, signature);
+      } catch (e) {
+        throw new CadencaError((e as Error).message, "unauthorized");
+      }
+      const { account, created } = tenants.accountFor(address);
+      setSession(res, tenants.createSession(account.ws, account.address));
+      res.json({ ok: true, address: account.address, created });
+    } catch (e) {
+      sendError(res, e);
+    }
   });
 
   // ───────────── MCP (stateless streamable HTTP, one server per request) ─────────────
   http.post("/mcp", express.json({ limit: "2mb" }), async (req, res) => {
     const token = bearer(req);
     let actor: Actor | null = null;
+    const cad = token ? appForToken(token) : app;
     try {
-      actor = token ? engine.actorForToken(token, "mcp") : null;
+      actor = token ? cad.engine.actorForToken(token, "mcp") : null;
     } catch (e) {
       sendError(res, e);
       return;
@@ -160,7 +242,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
       res.status(401).setHeader("WWW-Authenticate", 'Bearer realm="cadenca-mcp"').json({ error: "unauthorized", message: "Send Authorization: Bearer <token>. Run `npx cadenca-mcp connect` to make one." });
       return;
     }
-    const server = buildMcpServer(app.ctx(actor));
+    const server = buildMcpServer(cad.ctx(actor));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       void transport.close();
@@ -183,17 +265,21 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
 
   api.get("/meta/tools", (_req, res) => res.json(toolMeta()));
   api.get("/meta/info", (_req, res) => res.json({ name: "cadenca-mcp", version: VERSION, mcp: "/mcp", tools: toolMeta().length }));
-  api.get("/meta/session", (req, res) => res.json({ console: isConsole(req) }));
+  api.get("/meta/session", (req, res) => {
+    const c = consoleOf(req);
+    res.json({ console: !!c, account: c?.address ?? null, accounts: !!tenants, password: !!pub.password });
+  });
 
   api.post("/tools/:name", auth("read"), async (req, res) => {
     try {
-      res.json({ ok: true, result: await invoke(String(req.params.name), req.body ?? {}, app.ctx(req.actor!)) });
+      res.json({ ok: true, result: await invoke(String(req.params.name), req.body ?? {}, req.cad!.ctx(req.actor!)) });
     } catch (e) {
       sendError(res, e);
     }
   });
 
   api.get("/events", auth("read"), (req, res) => {
+    const engine = req.cad!.engine;
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive" });
     res.write(`event: hello\ndata: ${JSON.stringify({ at: engine.now(), as: req.actor!.name })}\n\n`);
     const onEvent = (ev: CadencaEvent) => res.write(`event: cadenca\ndata: ${JSON.stringify(ev)}\n\n`);
@@ -206,14 +292,16 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
   });
 
   // console-only administration
-  api.get("/tokens", auth("console"), (_req, res) => res.json(engine.tokens()));
+  api.get("/tokens", auth("console"), (req, res) => res.json(req.cad!.engine.tokens()));
   api.post("/tokens", auth("console"), (req, res) => {
     try {
       const b = req.body ?? {};
       const scopes = (Array.isArray(b.scopes) ? b.scopes : ["read", "write"]).filter((s: string) => ["read", "write", "admin"].includes(s));
-      const projects = Array.isArray(b.projects) && b.projects.length ? b.projects.map((k: string) => app.ws.mustProject(k).id) : null;
+      const cad = req.cad!;
+      const projects = Array.isArray(b.projects) && b.projects.length ? b.projects.map((k: string) => cad.ws.mustProject(k).id) : null;
       const name = String(b.name ?? "Agent").slice(0, 60) || "Agent";
-      const t = engine.createToken({ name, scopes, projects, ratePerMin: Number(b.rate_per_min) || undefined });
+      const t = cad.engine.createToken({ name, scopes, projects, ratePerMin: Number(b.rate_per_min) || undefined });
+      tenants?.indexToken(t.token, tenants.idOf(cad));
       res.json({ token: t.token, id: t.id, member: "@" + t.member.handle });
     } catch (e) {
       sendError(res, e);
@@ -221,63 +309,63 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
   });
   api.delete("/tokens/:id", auth("console"), (req, res) => {
     try {
-      engine.revokeToken(String(req.params.id));
+      req.cad!.engine.revokeToken(String(req.params.id));
       res.json({ ok: true });
     } catch (e) {
       sendError(res, e);
     }
   });
-  api.get("/approvals", auth("console"), (req, res) => res.json(engine.approvals(req.query.status ? String(req.query.status) : undefined)));
+  api.get("/approvals", auth("console"), (req, res) => res.json(req.cad!.engine.approvals(req.query.status ? String(req.query.status) : undefined)));
   api.post("/approvals/:id/decide", auth("console"), async (req, res) => {
     try {
-      res.json(await engine.decideApproval(req.actor!, String(req.params.id), !!req.body?.approve, req.body?.reason));
+      res.json(await req.cad!.engine.decideApproval(req.actor!, String(req.params.id), !!req.body?.approve, req.body?.reason));
     } catch (e) {
       sendError(res, e);
     }
   });
-  api.get("/policy", auth("console"), (_req, res) => res.json(engine.policy()));
+  api.get("/policy", auth("console"), (req, res) => res.json(req.cad!.engine.policy()));
   api.put("/policy", auth("console"), (req, res) => {
     try {
       const b = req.body ?? {};
       const patch: Record<string, unknown> = {};
       for (const k of ["task_delete", "project_archive", "sprint_close", "webhook_change"]) if (typeof b[k] === "boolean") patch[k] = b[k];
       for (const k of ["bulk_threshold", "expire_hours"]) if (Number.isFinite(b[k])) patch[k] = Math.max(0, Math.floor(b[k]));
-      res.json(engine.setPolicy(req.actor!, patch));
+      res.json(req.cad!.engine.setPolicy(req.actor!, patch));
     } catch (e) {
       sendError(res, e);
     }
   });
   api.post("/projects/:key/hold", auth("console"), (req, res) => {
     try {
-      res.json(app.ws.lockProject(req.actor!, String(req.params.key), req.body?.hold !== false, req.body?.reason));
+      res.json(req.cad!.ws.lockProject(req.actor!, String(req.params.key), req.body?.hold !== false, req.body?.reason));
     } catch (e) {
       sendError(res, e);
     }
   });
   api.post("/undo/:id", auth("console"), (req, res) => {
     try {
-      res.json(engine.undo(req.actor!, String(req.params.id)));
+      res.json(req.cad!.engine.undo(req.actor!, String(req.params.id)));
     } catch (e) {
       sendError(res, e);
     }
   });
-  api.get("/export", auth("console"), (_req, res) => {
+  api.get("/export", auth("console"), (req, res) => {
     res.setHeader("content-disposition", `attachment; filename="cadenca-export-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json(app.ws.exportAll());
+    res.json(req.cad!.ws.exportAll());
   });
   api.post("/import", auth("console"), (req, res) => {
     try {
-      res.json(app.ws.importAll(req.actor!, req.body?.data, req.body?.mode === "replace" ? "replace" : "merge"));
+      res.json(req.cad!.ws.importAll(req.actor!, req.body?.data, req.body?.mode === "replace" ? "replace" : "merge"));
     } catch (e) {
       sendError(res, e);
     }
   });
   // ───────────── built-in assistant (console only; the API key stays on the server) ─────────────
-  api.get("/assistant", auth("console"), (_req, res) => {
-    res.json({ configured: app.assistant.configured, model: ASSISTANT_MODEL, actor: engine.assistantActor().name });
+  api.get("/assistant", auth("console"), (req, res) => {
+    res.json({ configured: req.cad!.assistant.configured, model: ASSISTANT_MODEL, actor: req.cad!.engine.assistantActor().name });
   });
   api.post("/assistant/reset", auth("console"), (req, res) => {
-    app.assistant.reset(String(req.body?.conversation ?? ""));
+    req.cad!.assistant.reset(String(req.body?.conversation ?? ""));
     res.json({ ok: true });
   });
   api.post("/assistant/chat", auth("console"), async (req, res) => {
@@ -286,7 +374,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
       sendError(res, new CadencaError("Send a message between 1 and 8000 characters.", "bad_request"));
       return;
     }
-    if (!app.assistant.configured) {
+    if (!req.cad!.assistant.configured) {
       sendError(res, new CadencaError("The assistant is not set up on this server.", "unavailable", "Set ANTHROPIC_API_KEY in the server environment and restart."));
       return;
     }
@@ -297,13 +385,14 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
     const abort = new AbortController();
     res.on("close", () => { if (!res.writableEnded) abort.abort(); });
     try {
-      await app.assistant.chat(req.body?.conversation ? String(req.body.conversation) : undefined, text, (ev) => res.write(JSON.stringify(ev) + "\n"), abort.signal);
+      await req.cad!.assistant.chat(req.body?.conversation ? String(req.body.conversation) : undefined, text, (ev) => res.write(JSON.stringify(ev) + "\n"), abort.signal);
     } catch (e) {
       res.write(JSON.stringify({ type: "error", message: (e as Error).message }) + "\n");
     }
     res.end();
   });
-  api.post("/demo", auth("console"), (_req, res) => {
+  api.post("/demo", auth("console"), (req, res) => {
+    const engine = req.cad!.engine;
     const r = seedDemo(engine);
     engine.emit("workspace.seeded", r);
     res.json(r);
@@ -315,6 +404,10 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
   http.get("/docs", (_req, res) => res.sendFile(join(WEB_DIR, "landing", "docs.html")));
   http.get(["/app", "/app/"], (req, res) => {
     if (!isConsole(req)) {
+      if (tenants) {
+        res.redirect(302, "/signin");
+        return;
+      }
       if (pub.password) res.status(401).type("html").send(signInPage());
       else res.status(401).type("html").send(page("Open the console from your terminal", "For safety the console only opens from a one-time link. Run <code>npx cadenca-mcp open</code> (or <code>cadenca open</code>) on this computer."));
       return;
@@ -328,7 +421,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean } = {}) {
 }
 
 export function serve(app: Cadenca, opts: ServeOptions): Promise<Server> {
-  const http = createApp(app, { allowAnyHost: opts.allowAnyHost });
+  const http = createApp(app, { allowAnyHost: opts.allowAnyHost, tenants: opts.tenants });
   return new Promise((ok, fail) => {
     const s = http.listen(opts.port, opts.host ?? "127.0.0.1", () => ok(s));
     s.on("error", fail);

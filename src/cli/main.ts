@@ -7,6 +7,7 @@ import { CadencaError } from "../engine/util.js";
 import { WEB_DIR, publicConfig, serve } from "../http/server.js";
 import { VERSION } from "../mcp/server.js";
 import { TOOLS } from "../mcp/tools.js";
+import { Tenants } from "../hosted/tenants.js";
 import type { Scope } from "../engine/engine.js";
 
 const c = {
@@ -174,8 +175,10 @@ async function main() {
         app.close();
         return;
       }
+      // hosted mode: anyone signs in with a wallet and gets a private workspace of their own
+      const tenants = process.env.CADENCA_ACCOUNTS === "1" ? new Tenants(home(), app) : undefined;
       try {
-        await serve(app, { port });
+        await serve(app, { port, tenants });
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === "EADDRINUSE") {
           console.error(c.red(`Port ${port} is taken.`) + ` Try: cadenca start --port ${port + 1}`);
@@ -189,6 +192,7 @@ async function main() {
       console.log(`  Site      http://localhost:${port}/`);
       console.log(`  Console   http://localhost:${port}/app`);
       console.log(`  MCP       http://localhost:${port}/mcp   ${c.dim(`(${TOOLS.length} tools)`)}`);
+      if (tenants) console.log(`  Accounts  wallet sign-in on  ${c.dim(`(${tenants.count()} accounts)`)}`);
       console.log(`  Data      ${home()}${fresh && !args.flags.empty ? c.dim("  (demo workspace created)") : ""}\n`);
       if (args.flags["no-open"]) console.log(`  Sign in:  ${url}\n`);
       else {

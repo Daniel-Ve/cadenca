@@ -39,3 +39,5 @@ body.docs { overflow-x: hidden; }
 .d-foot { border-top: 1px solid var(--line); padding: 2.4rem; text-align: center; font-size: 1.2rem; letter-spacing: 0.08em; color: #55585a; }
 .d-foot i { font-style: normal; margin: 0 0.6rem; }
 @media (max-width: 900px) { .d-main { grid-template-columns: 1fr; } .d-side { display: none; } .d-grid { grid-template-columns: 1fr 1fr; } .d-links { display: none; } }
+.gh-link { display: inline-flex; align-items: center; gap: 0.6rem; }
+.gh-link svg { width: 1.6rem; height: 1.6rem; }
