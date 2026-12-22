@@ -58,9 +58,9 @@
   "homepage": "https://cadenca.xyz",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Daniel-Ve/cadenca.git"
+    "url": "git+https://github.com/Daniel-Ve/53-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/Daniel-Ve/cadenca/issues"
+    "url": "https://github.com/Daniel-Ve/53-mcp/issues"
   }
 }
