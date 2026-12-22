@@ -1,11 +1,11 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { Server } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Cadenca } from "../app.js";
+import { cadencaHome, type Cadenca } from "../app.js";
 import type { Actor, CadencaEvent, Scope } from "../engine/engine.js";
 import { seedDemo } from "../engine/seed.js";
 import { CadencaError } from "../engine/util.js";
@@ -192,6 +192,31 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
     res.type("html").send(signInPage());
   });
 
+  // CA admin panel (/admin): posts the token contract address shown in the landing hero.
+  // Off unless CADENCA_CA_PASSWORD is set; 5 wrong passwords lock an IP out for 15 minutes.
+  const caFailures = new Map<string, { n: number; until: number }>();
+  http.post("/api/admin/token", express.json({ limit: "4kb" }), (req, res) => {
+    const secret = process.env.CADENCA_CA_PASSWORD?.trim();
+    if (!secret) return void res.status(404).json({ error: "not_available", message: "The CA panel is turned off on this server." });
+    const ip = String(req.headers["x-real-ip"] ?? req.socket.remoteAddress ?? "?");
+    const f = caFailures.get(ip);
+    if (f && f.until > Date.now()) return void res.status(429).json({ error: "too_many", message: "Too many wrong passwords. Try again in 15 minutes." });
+    if (!passwordMatches(String(req.body?.password ?? ""), secret)) {
+      const n = (f && f.until !== 0 && f.until < Date.now() ? 0 : f?.n ?? 0) + 1;
+      caFailures.set(ip, { n, until: n >= 5 ? Date.now() + 15 * 60_000 : 0 });
+      if (caFailures.size > 10_000) caFailures.clear();
+      return void res.status(401).json({ error: "wrong_password", message: "Wrong password." });
+    }
+    caFailures.delete(ip);
+    if (req.body?.check) return void res.json({ ok: true, token: tokenInfo() });
+    const ca = String(req.body?.ca ?? "").trim();
+    const chain = String(req.body?.chain ?? "").trim();
+    if (ca && !/^[A-Za-z0-9:_.-]{20,120}$/.test(ca)) return void res.status(400).json({ error: "bad_ca", message: "That does not look like a contract address." });
+    if (chain.length > 30 || /[<>"]/.test(chain)) return void res.status(400).json({ error: "bad_chain", message: "Chain name is too long." });
+    saveToken(ca ? { ca, chain: chain || null } : null);
+    res.json({ ok: true, token: tokenInfo() });
+  });
+
   // ───────────── wallet sign-in (hosted mode): Sign-In with Ethereum, one workspace per wallet ─────────────
   const walletTries = new Map<string, { n: number; reset: number }>();
   const tooMany = (req: Request) => {
@@ -287,7 +312,7 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
       mcp: "/mcp",
       tools: toolMeta().length,
       // token contract address shown in the landing hero (CADENCA_TOKEN_CA, optional CADENCA_TOKEN_CHAIN)
-      token: process.env.CADENCA_TOKEN_CA ? { ca: process.env.CADENCA_TOKEN_CA.trim(), chain: process.env.CADENCA_TOKEN_CHAIN?.trim() || null } : null,
+      token: tokenInfo(),
     }),
   );
   api.get("/meta/session", (req, res) => {
@@ -547,6 +572,20 @@ export function publicConfig(): { url: string | null; host: string | null; hosts
   const urls = raw.map((r) => new URL(r));
   const hosts = urls.map((u) => u.hostname.toLowerCase().replace(/^www\./, ""));
   return { url: urls[0].origin, host: hosts[0], hosts, https: urls.every((u) => u.protocol === "https:"), password };
+}
+
+// token CA: set from /admin (stored in the data folder), else CADENCA_TOKEN_CA / CADENCA_TOKEN_CHAIN
+type TokenInfo = { ca: string; chain: string | null } | null;
+const tokenFile = () => join(cadencaHome(), "token.json");
+function tokenInfo(): TokenInfo {
+  try {
+    if (existsSync(tokenFile())) return (JSON.parse(readFileSync(tokenFile(), "utf8")).token ?? null) as TokenInfo;
+  } catch {}
+  return process.env.CADENCA_TOKEN_CA ? { ca: process.env.CADENCA_TOKEN_CA.trim(), chain: process.env.CADENCA_TOKEN_CHAIN?.trim() || null } : null;
+}
+function saveToken(token: TokenInfo): void {
+  mkdirSync(cadencaHome(), { recursive: true });
+  writeFileSync(tokenFile(), JSON.stringify({ token, updated_at: new Date().toISOString() }, null, 2));
 }
 
 function passwordMatches(given: string, expected: string): boolean {
