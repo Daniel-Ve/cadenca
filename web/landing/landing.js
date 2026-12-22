@@ -133,6 +133,15 @@
       addr.title = full;
       if (t.chain) { chain.textContent = t.chain; chain.hidden = false; }
       btn.disabled = false;
+      const buy = document.getElementById("ca-buy");
+      if (buy && t.buy && /^https:\/\//.test(t.buy)) {
+        buy.href = t.buy;
+        let host = ""; try { host = new URL(t.buy).hostname.replace(/^www\./, ""); } catch {}
+        const on = buy.querySelector(".ca-buy-on");
+        if (on) on.textContent = /pons/i.test(host) ? " on Pons" : "";
+        buy.setAttribute("aria-label", "Buy the token" + (host ? " on " + host : "") + " (opens in a new tab)");
+        buy.hidden = false;
+      }
       fit();
     })
     .catch(() => {});

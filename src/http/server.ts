@@ -213,7 +213,9 @@ export function createApp(app: Cadenca, opts: { allowAnyHost?: boolean; tenants?
     const chain = String(req.body?.chain ?? "").trim();
     if (ca && !/^[A-Za-z0-9:_.-]{20,120}$/.test(ca)) return void res.status(400).json({ error: "bad_ca", message: "That does not look like a contract address." });
     if (chain.length > 30 || /[<>"]/.test(chain)) return void res.status(400).json({ error: "bad_chain", message: "Chain name is too long." });
-    saveToken(ca ? { ca, chain: chain || null } : null);
+    const buy = String(req.body?.buy ?? "").trim();
+    if (buy && !/^https:\/\/[^\s<>"]{4,300}$/.test(buy)) return void res.status(400).json({ error: "bad_buy", message: "The buy link must be a full https:// URL." });
+    saveToken(ca ? { ca, chain: chain || null, buy: buy || null } : null);
     res.json({ ok: true, token: tokenInfo() });
   });
 
@@ -574,14 +576,14 @@ export function publicConfig(): { url: string | null; host: string | null; hosts
   return { url: urls[0].origin, host: hosts[0], hosts, https: urls.every((u) => u.protocol === "https:"), password };
 }
 
-// token CA: set from /admin (stored in the data folder), else CADENCA_TOKEN_CA / CADENCA_TOKEN_CHAIN
-type TokenInfo = { ca: string; chain: string | null } | null;
+// token CA: set from /admin (stored in the data folder), else CADENCA_TOKEN_CA / CADENCA_TOKEN_CHAIN / CADENCA_TOKEN_BUY_URL
+type TokenInfo = { ca: string; chain: string | null; buy?: string | null } | null;
 const tokenFile = () => join(cadencaHome(), "token.json");
 function tokenInfo(): TokenInfo {
   try {
     if (existsSync(tokenFile())) return (JSON.parse(readFileSync(tokenFile(), "utf8")).token ?? null) as TokenInfo;
   } catch {}
-  return process.env.CADENCA_TOKEN_CA ? { ca: process.env.CADENCA_TOKEN_CA.trim(), chain: process.env.CADENCA_TOKEN_CHAIN?.trim() || null } : null;
+  return process.env.CADENCA_TOKEN_CA ? { ca: process.env.CADENCA_TOKEN_CA.trim(), chain: process.env.CADENCA_TOKEN_CHAIN?.trim() || null, buy: process.env.CADENCA_TOKEN_BUY_URL?.trim() || null } : null;
 }
 function saveToken(token: TokenInfo): void {
   mkdirSync(cadencaHome(), { recursive: true });

@@ -50,7 +50,9 @@
     <label for="ca">Contract address</label>
     <input id="ca" type="text" spellcheck="false" autocomplete="off" placeholder="Paste the CA">
     <label for="chain">Chain <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
-    <input id="chain" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. Solana, Base">
+    <input id="chain" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. Robinhood Chain">
+    <label for="buy">Buy link <span style="font-weight:400;color:var(--muted)">(optional, shows a Buy button)</span></label>
+    <input id="buy" type="url" spellcheck="false" autocomplete="off" placeholder="https://…">
     <div class="row">
       <button class="primary" type="submit" id="save">Save CA</button>
       <button class="ghost" type="button" id="clear">Clear</button>
@@ -76,7 +78,7 @@ $("unlock").onsubmit = async (e) => {
   try {
     const j = await send({ check: true });
     $("unlock").hidden = true; $("edit").hidden = false; show(j.token);
-    if (j.token) { $("ca").value = j.token.ca; $("chain").value = j.token.chain || ""; }
+    if (j.token) { $("ca").value = j.token.ca; $("chain").value = j.token.chain || ""; $("buy").value = j.token.buy || ""; }
     $("ca").focus(); say("");
   } catch (err) { say(err.message, "err"); $("pw").select(); }
   b.disabled = false;
@@ -85,13 +87,13 @@ $("edit").onsubmit = async (e) => {
   e.preventDefault();
   if (!$("ca").value.trim()) return say("Paste a contract address first, or use Clear.", "err");
   $("save").disabled = true; say("Saving…");
-  try { const j = await send({ ca: $("ca").value, chain: $("chain").value }); show(j.token); say("Saved. It is live on the site now ✓", "ok"); }
+  try { const j = await send({ ca: $("ca").value, chain: $("chain").value, buy: $("buy").value }); show(j.token); say("Saved. It is live on the site now ✓", "ok"); }
   catch (err) { say(err.message, "err"); }
   $("save").disabled = false;
 };
 $("clear").onclick = async () => {
   $("clear").disabled = true; say("Clearing…");
-  try { const j = await send({ ca: "" }); show(j.token); $("ca").value = ""; $("chain").value = ""; say("Cleared. The site shows “coming soon” again.", "ok"); }
+  try { const j = await send({ ca: "" }); show(j.token); $("ca").value = ""; $("chain").value = ""; $("buy").value = ""; say("Cleared. The site shows “coming soon” again.", "ok"); }
   catch (err) { say(err.message, "err"); }
   $("clear").disabled = false;
 };

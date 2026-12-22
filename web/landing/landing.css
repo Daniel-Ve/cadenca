@@ -589,10 +589,10 @@ img { display: block; }
 }
 
 /* contract address bar in the hero */
-.ca-bar { left: 50%; top: 52rem; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 1.2rem; height: 4.4rem; padding: 0 0.6rem 0 0.7rem; max-width: calc(100% - 4rem);
+.ca-bar { left: 50%; top: 52rem; transform: translateX(-50%); z-index: 3; width: max-content; display: flex; align-items: center; gap: 1.2rem; height: 4.4rem; padding: 0 0.6rem 0 0.7rem; max-width: calc(100% - 4rem);
   background: rgba(255,255,255,.88); border: 1px solid #d6d9cc; border-radius: 5rem; box-shadow: 0 0.6rem 1.6rem rgba(30,40,20,.08); backdrop-filter: blur(6px); }
 .ca-tag { display: inline-grid; place-items: center; height: 3.2rem; padding: 0 1.3rem; border-radius: 5rem; background: var(--ink); color: var(--lime); font-size: 1.4rem; font-weight: 600; letter-spacing: .08em; }
-.ca-chain { font-size: 1.15rem; letter-spacing: .06em; color: var(--muted, #6b6e70); text-transform: uppercase; }
+.ca-chain { font-size: 1.15rem; white-space: nowrap; letter-spacing: .06em; color: var(--muted, #6b6e70); text-transform: uppercase; }
 .ca-addr { font: 500 1.6rem/1 "IBM Plex Mono", ui-monospace, monospace; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; user-select: all; }
 .ca-bar[data-state="soon"] .ca-addr { color: var(--muted, #6b6e70); user-select: none; letter-spacing: .04em; }
 .ca-copy { display: inline-flex; align-items: center; gap: 0.6rem; height: 3.3rem; padding: 0 1.4rem; border: 0; border-radius: 5rem; background: var(--lime); color: #15301f; font: 500 1.45rem/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .15s, transform .15s; flex: none; }
@@ -600,6 +600,13 @@ img { display: block; }
 .ca-copy:hover:not(:disabled) { transform: translateY(-1px); }
 .ca-copy:disabled { opacity: .45; cursor: default; }
 .ca-bar.copied .ca-copy { background: var(--green); color: #fff; }
+.ca-buy { display: inline-flex; align-items: center; gap: 0.5rem; height: 3.3rem; padding: 0 1.5rem; border-radius: 5rem; background: var(--ink); color: var(--lime); font: 600 1.45rem/1 Inter, system-ui, sans-serif; text-decoration: none; flex: none; transition: transform .15s, background .15s; }
+.ca-buy[hidden] { display: none; }
+.ca-buy svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2.2; transition: transform .15s; }
+.ca-buy:hover { transform: translateY(-1px); background: #000; }
+.ca-buy:hover svg { transform: translate(2px,-2px); }
+.ca-buy:active, .ca-copy:active:not(:disabled) { transform: scale(.97); }
+.ca-buy:focus-visible, .ca-copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 1100px) {
   .ca-bar { position: relative; left: auto; top: auto; transform: none; margin: 18px auto 6px; width: max-content; max-width: calc(100vw - 32px); height: 46px; gap: 10px; padding: 0 6px 0 7px; }
   .ca-tag { height: 32px; padding: 0 12px; font-size: 13px; }
@@ -607,9 +614,13 @@ img { display: block; }
   .ca-addr { font-size: 14px; }
   .ca-copy { height: 34px; padding: 0 13px; font-size: 14px; }
   .ca-copy svg { width: 16px; height: 16px; }
+  .ca-buy { height: 34px; padding: 0 14px; font-size: 14px; }
+  .ca-buy svg { width: 14px; height: 14px; }
 }
 @media (max-width: 480px) {
   .ca-copy { width: 38px; padding: 0; justify-content: center; }
   .ca-copy #ca-copy-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .ca-bar { gap: 8px; }
+  .ca-buy-on { display: none; }
+  .ca-chain { display: none; }
 }
